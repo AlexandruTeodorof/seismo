@@ -39,7 +39,8 @@ function fillInvalid(sig: UniformSignal): Float64Array {
   return y;
 }
 
-/** Detect short, sharp jerks: |velocity| above median + 5 × raw MAD, lasting < 150 ms. */
+/** Detect short, sharp jerks: |velocity| above median + 5 × raw MAD, lasting < 150 ms
+ * and bounded on both sides by valid sub-threshold samples. */
 export function detectJerks(
   sig: UniformSignal,
   sourceFps: number,
@@ -82,7 +83,9 @@ export function detectJerks(
       if (speed[j]! > speed[peak]!) peak = j;
     }
     const durationMs = ((j - i + 1) / fs) * 1000;
-    if (durationMs < MAX_JERK_MS) {
+    // A run must end at the threshold on both sides; one bounded by a gap has an unknown duration.
+    const gapBounded = !ok[i - 1] || !ok[j + 1];
+    if (durationMs < MAX_JERK_MS && !gapBounded) {
       events.push({ tS: peak / fs, durationMs, peakVelocity: speed[peak]! });
     }
     i = j + 1;

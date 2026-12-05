@@ -7,7 +7,11 @@ const FPS = 64;
 
 describe("coherenceAt vs SciPy", () => {
   const { cases } = loadFixture("metrics");
-  for (const c of cases.filter((k: any) => k.coherence !== undefined)) {
+  const withCoherence = cases.filter((k: any) => k.coherence !== undefined);
+  it("fixture has coherence cases", () => {
+    expect(withCoherence.length).toBeGreaterThan(0);
+  });
+  for (const c of withCoherence) {
     it(c.name, () => {
       // fixture evaluated at the bin nearest the signal's measured peakHz
       const v = coherenceAt(Float64Array.from(c.input), Float64Array.from(c.coherenceWith), c.fs, c.peakHz);

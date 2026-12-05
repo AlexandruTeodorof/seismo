@@ -18,6 +18,8 @@ function welchCore(x: Float64Array, y: Float64Array, fs: number, opts: WelchOpts
   const nperseg = opts.nperseg ?? Math.round(4 * fs);
   const noverlap = opts.noverlap ?? Math.round(2 * fs);
   const nfft = opts.nfft ?? nperseg;
+  if (noverlap >= nperseg) throw new RangeError(`noverlap (${noverlap}) must be < nperseg (${nperseg})`);
+  if (nperseg > nfft) throw new RangeError(`nperseg (${nperseg}) must be <= nfft (${nfft})`);
   const nBins = (nfft >> 1) + 1;
   const f = new Float64Array(nBins);
   for (let k = 0; k < nBins; k++) f[k] = (k * fs) / nfft;

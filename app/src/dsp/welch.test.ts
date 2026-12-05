@@ -59,6 +59,12 @@ describe("welch", () => {
     const x = Float64Array.from({ length: 512 }, (_, i) => Math.sin(i));
     expect(welchPsd(x, 64).f.length).toBe(129);
   });
+  it("rejects noverlap >= nperseg and nperseg > nfft", () => {
+    const x = new Float64Array(512);
+    expect(() => welchPsd(x, 64, { nperseg: 256, noverlap: 256 })).toThrow(RangeError);
+    expect(() => welchCsd(x, x, 64, { nperseg: 256, noverlap: 300 })).toThrow(RangeError);
+    expect(() => welchPsd(x, 64, { nperseg: 256, noverlap: 128, nfft: 128 })).toThrow(RangeError);
+  });
   it("csd of x with itself equals psd with zero imaginary part", () => {
     const x = Float64Array.from({ length: 600 }, (_, i) => Math.sin(i * 0.3) + Math.cos(i * 1.1));
     const o = { nperseg: 256, noverlap: 128, nfft: 1024 };
