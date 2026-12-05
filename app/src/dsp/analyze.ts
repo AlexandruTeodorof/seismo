@@ -3,7 +3,7 @@ import { coherenceAt } from "./coherence";
 import { sosFiltfilt } from "./filtfilt";
 import { detectJerks } from "./jerks";
 import { handSignals, isDetected, type LandmarkFrame } from "./landmarks";
-import { cleanTimestamps, resampleUniform } from "./resample";
+import { cleanTimestamps, estimateSourceFps, resampleUniform } from "./resample";
 import { spectralMetrics, type SpectralMetrics } from "./spectral";
 import { tremorStabilityIndex } from "./tsi";
 import { ALGORITHM_VERSION, ANALYSIS_FS, FINGERS, type Finger, type UniformSignal } from "./types";
@@ -20,11 +20,14 @@ export interface FlexionMetrics {
   driftDegPerMin: number;
   tremor: SignalMetrics | null;
 }
-export type Insufficient = { reason: "too_short" | "invalid_missing" | "no_hand" };
+export type Insufficient = {
+  reason: "too_short" | "invalid_missing" | "no_hand" | "bad_timestamps" | "low_fps";
+};
 export interface HandMetrics {
   algorithmVersion: string;
-  sourceFps: number;
-  missingFraction: number;
+  sourceFps: number; // effective rate of detected frames: (nDetected − 1) / their time span
+  missingFraction: number; // 1 − nDetected / expected frames (expected from the span at the median frame rate)
+  /** Always true: any invalid step returns Insufficient instead. Kept for interface stability. */
   valid: boolean;
   fingers: Record<Finger, { tip: SignalMetrics | null; flexion: FlexionMetrics }>;
   wrist: SignalMetrics | null;
@@ -32,6 +35,11 @@ export interface HandMetrics {
 }
 
 const MAX_MISSING = 0.1;
+const MIN_EFFECTIVE_FPS = 20;
+// Timestamp sanity (seconds): frame rate within [1, 240] fps and at most 10 min of recording.
+const MIN_FRAME_FPS = 1;
+const MAX_FRAME_FPS = 240;
+const MAX_SPAN_S = 600;
 const MIN_SAMPLES = 256; // one 4 s Welch window at ANALYSIS_FS
 const fs = ANALYSIS_FS;
 
@@ -89,18 +97,41 @@ function flexionTrend(r: Resampled): { meanDeg: number; driftDegPerMin: number }
 
 const COHERENCE_FINGERS: Finger[] = ["index", "middle", "ring", "little"];
 
+/** Frame times with non-finite and non-increasing entries dropped. */
+function cleanTimes(tS: number[]): Float64Array {
+  const t = Float64Array.from(tS);
+  return cleanTimestamps(t, new Float64Array(t.length)).t;
+}
+
 export function analyzeHand(frames: LandmarkFrame[]): HandMetrics | Insufficient {
-  const nDetected = frames.filter(isDetected).length;
+  const detT = cleanTimes(frames.filter(isDetected).map((f) => f.tS));
+  const nDetected = detT.length;
   if (nDetected === 0) return { reason: "no_hand" };
-  const missingFraction = 1 - nDetected / frames.length;
+
+  // Checked before any resampling so absurd timestamps never allocate huge grids.
+  const allT = cleanTimes(frames.map((f) => f.tS));
+  if (allT.length < 2) return { reason: "too_short" };
+  const frameFps = estimateSourceFps(allT); // null frames included
+  const spanS = allT[allT.length - 1]! - allT[0]!;
+  if (!(frameFps >= MIN_FRAME_FPS && frameFps <= MAX_FRAME_FPS && spanS <= MAX_SPAN_S)) {
+    return { reason: "bad_timestamps" };
+  }
+
+  // Frames that never arrived count as missing: compare with the frames the span should hold.
+  const expected = Math.max(frames.length, Math.round(spanS * frameFps) + 1);
+  const missingFraction = 1 - nDetected / expected;
   if (missingFraction > MAX_MISSING) return { reason: "invalid_missing" };
+
+  const detSpanS = nDetected > 1 ? detT[nDetected - 1]! - detT[0]! : 0;
+  const sourceFps = detSpanS > 0 ? (nDetected - 1) / detSpanS : 0;
+  if (sourceFps < MIN_EFFECTIVE_FPS) return { reason: "low_fps" };
+
   const sig = handSignals(frames);
   if (sig === null) return { reason: "too_short" };
 
   // Every signal shares sig.t, so all resample onto the same grid.
   const wristR = uniform(sig.t, sig.wrist);
   if (wristR.x.length < MIN_SAMPLES) return { reason: "too_short" };
-  const sourceFps = wristR.sourceFps;
 
   const fingers = {} as HandMetrics["fingers"];
   const filteredTips = {} as Record<Finger, Float64Array | null>;

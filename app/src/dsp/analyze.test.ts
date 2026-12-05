@@ -157,7 +157,23 @@ describe("analyzeHand", () => {
     const frames = record(30, 60, middleTremor).map((f, i) => (i % 20 === 0 ? { tS: f.tS, xy: null } : f));
     const r = ok(analyzeHand(frames));
     expect(r.missingFraction).toBeCloseTo(0.05, 9);
+    // effective rate of detected frames: 1710 frames (1..1799, frame 0 is null) over 1798/60 s
+    expect(r.sourceFps).toBeCloseTo(1709 / (1798 / 60), 6);
     expect(Math.abs(r.fingers.middle.tip!.peakHz - 5)).toBeLessThan(0.1);
+  });
+
+  it("a 4 s hole with no null frames counts against the expected frames → invalid_missing", () => {
+    const frames = record(30, 60, middleTremor).filter((f) => f.tS < 10 || f.tS >= 14);
+    expect(analyzeHand(frames)).toEqual({ reason: "invalid_missing" });
+  });
+
+  it("timestamps in milliseconds → bad_timestamps", () => {
+    const frames = record(30, 60, middleTremor).map((f) => ({ tS: f.tS * 1000, xy: f.xy }));
+    expect(analyzeHand(frames)).toEqual({ reason: "bad_timestamps" });
+  });
+
+  it("12 fps source → low_fps", () => {
+    expect(analyzeHand(record(30, 12, middleTremor))).toEqual({ reason: "low_fps" });
   });
 
   it("carries ALGORITHM_VERSION and contains no NaN anywhere", () => {
