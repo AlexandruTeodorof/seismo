@@ -35,6 +35,22 @@ describe("butterLowpass", () => {
   });
 });
 
+describe("band edge validation", () => {
+  it("rejects hi = fs/2", () => expect(() => butterBandpass(4, 2, 32, 64)).toThrow(RangeError));
+  it("rejects lo >= hi", () => {
+    expect(() => butterBandpass(4, 10, 10, 64)).toThrow(RangeError);
+    expect(() => butterBandpass(4, 12, 10, 64)).toThrow(RangeError);
+  });
+  it("rejects cutoff >= fs/2", () => {
+    expect(() => butterLowpass(4, 32, 64)).toThrow(RangeError);
+    expect(() => butterLowpass(4, 40, 64)).toThrow(RangeError);
+  });
+  it("rejects the degenerate tremorBand(4)", () => {
+    const [lo, hi] = tremorBand(4);
+    expect(() => butterBandpass(4, lo, hi, 64)).toThrow(RangeError);
+  });
+});
+
 describe("sosFiltfilt vs SciPy", () => {
   const { cases } = loadFixture("filter");
   for (const c of cases) {

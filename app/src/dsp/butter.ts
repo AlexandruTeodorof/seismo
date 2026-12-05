@@ -74,6 +74,9 @@ function toSos(poles: C[], zeros: number[], refHz: number, fs: number): Sos {
 
 /** Digital Butterworth low-pass as second-order sections (SciPy `butter(..., "low", output="sos")`). */
 export function butterLowpass(order: number, cutoffHz: number, fs: number): Sos {
+  if (!(cutoffHz > 0 && cutoffHz < fs / 2)) {
+    throw new RangeError(`butterLowpass: cutoff ${cutoffHz} Hz must satisfy 0 < cutoff < fs/2 = ${fs / 2} Hz`);
+  }
   const w = prewarp(cutoffHz, fs);
   const poles = prototypePoles(order).map((p) => bilinear(scale(p, w), fs));
   const zeros = new Array<number>(order).fill(-1);
@@ -82,6 +85,9 @@ export function butterLowpass(order: number, cutoffHz: number, fs: number): Sos 
 
 /** Digital Butterworth band-pass as second-order sections (SciPy `butter(..., "band", output="sos")`). */
 export function butterBandpass(order: number, loHz: number, hiHz: number, fs: number): Sos {
+  if (!(loHz > 0 && loHz < hiHz && hiHz < fs / 2)) {
+    throw new RangeError(`butterBandpass: edges ${loHz}–${hiHz} Hz must satisfy 0 < lo < hi < fs/2 = ${fs / 2} Hz`);
+  }
   const wLo = prewarp(loHz, fs);
   const wHi = prewarp(hiHz, fs);
   const w0 = Math.sqrt(wLo * wHi);
