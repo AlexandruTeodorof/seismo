@@ -17,7 +17,11 @@ export function cleanTimestamps(
   return { t: Float64Array.from(ot), x: Float64Array.from(ox) };
 }
 
-function medianInterval(t: Float64Array): number {
+/** A source interval longer than this many median intervals is a clear gap (steady frame skipping stays below it). */
+export const CLEAR_GAP = 2.5;
+
+/** Median gap between consecutive timestamps. */
+export function medianInterval(t: Float64Array): number {
   if (t.length < 2) return NaN;
   const d = new Float64Array(t.length - 1);
   for (let i = 0; i < d.length; i++) d[i] = t[i + 1]! - t[i]!;
@@ -33,7 +37,7 @@ export function estimateSourceFps(t: Float64Array): number {
 
 /**
  * Linear resample onto a uniform grid from t[0]! to t[last]!. Grid points strictly inside a
- * source interval longer than 1.5 x the median interval are flagged invalid.
+ * source interval longer than 2.5 x the median interval are flagged invalid.
  */
 export function resampleUniform(
   t: Float64Array,
@@ -57,7 +61,7 @@ export function resampleUniform(
     const a = (g - t[j]!) / span;
     out[i] = x[j]! + (x[j + 1]! - x[j]!) * Math.min(1, Math.max(0, a));
     const inside = g > t[j]! && g < t[j + 1]!;
-    if (inside && span > 1.5 * med) missing++;
+    if (inside && span > CLEAR_GAP * med) missing++;
     else valid[i] = 1;
   }
   return { fs, x: out, valid, missingFraction: missing / n, sourceFps: 1 / med };

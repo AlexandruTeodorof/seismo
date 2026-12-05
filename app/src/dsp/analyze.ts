@@ -3,7 +3,7 @@ import { coherenceAt } from "./coherence";
 import { sosFiltfilt } from "./filtfilt";
 import { detectJerks } from "./jerks";
 import { handSignals, isDetected, type LandmarkFrame } from "./landmarks";
-import { cleanTimestamps, estimateSourceFps, resampleUniform } from "./resample";
+import { CLEAR_GAP, cleanTimestamps, estimateSourceFps, medianInterval, resampleUniform } from "./resample";
 import { spectralMetrics, type SpectralMetrics } from "./spectral";
 import { tremorStabilityIndex } from "./tsi";
 import { ALGORITHM_VERSION, ANALYSIS_FS, FINGERS, type Finger, type UniformSignal } from "./types";
@@ -26,7 +26,7 @@ export type Insufficient = {
 export interface HandMetrics {
   algorithmVersion: string;
   sourceFps: number; // effective rate of detected frames: (nDetected − 1) / their time span
-  missingFraction: number; // 1 − nDetected / expected frames (expected from the span at the median frame rate)
+  missingFraction: number; // 1 − nDetected / expected frames (expected = frames plus those missing inside clear gaps)
   /** Always true: any invalid step returns Insufficient instead. Kept for interface stability. */
   valid: boolean;
   fingers: Record<Finger, { tip: SignalMetrics | null; flexion: FlexionMetrics }>;
@@ -117,8 +117,14 @@ export function analyzeHand(frames: LandmarkFrame[]): HandMetrics | Insufficient
     return { reason: "bad_timestamps" };
   }
 
-  // Frames that never arrived count as missing: compare with the frames the span should hold.
-  const expected = Math.max(frames.length, Math.round(spanS * frameFps) + 1);
+  // Only clear gaps (> CLEAR_GAP x median interval) count as frames that never arrived; steady
+  // skipping is judged by the effective-fps rule below.
+  const med = medianInterval(allT);
+  let expected = allT.length;
+  for (let i = 1; i < allT.length; i++) {
+    const dt = allT[i]! - allT[i - 1]!;
+    if (dt > CLEAR_GAP * med) expected += Math.round(dt / med) - 1;
+  }
   const missingFraction = 1 - nDetected / expected;
   if (missingFraction > MAX_MISSING) return { reason: "invalid_missing" };
 

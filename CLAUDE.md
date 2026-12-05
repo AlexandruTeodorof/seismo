@@ -15,7 +15,7 @@ A personal, local-first PWA (TypeScript) that measures finger tremor from the ca
 - Not a medical device: show measurements and trends only, never diagnosis labels. Interpretation thresholds are advisory and adjustable.
 - Data never leaves the device: no account, no server, no telemetry. Export is manual.
 - No real recordings in git (`.gitignore`); fixtures are synthetic only.
-- Gaps are flagged, never invented. More than 10% of expected frames missing (expected = time span x median frame rate, so frames that never arrived count), or an effective rate of detected frames below 20 fps, makes a step invalid.
+- Gaps are flagged, never invented. More than 10% of expected frames missing (expected = frames plus those missing inside clear gaps longer than 2.5x the median interval; steady frame skipping is judged by the effective rate instead), or an effective rate of detected frames below 20 fps, makes a step invalid.
 - Every result carries `ALGORITHM_VERSION` so stored data can be recomputed.
 
 ## Workflow

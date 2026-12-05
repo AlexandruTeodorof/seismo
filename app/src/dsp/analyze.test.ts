@@ -167,6 +167,23 @@ describe("analyzeHand", () => {
     expect(analyzeHand(frames)).toEqual({ reason: "invalid_missing" });
   });
 
+  it("steady skipping of every 3rd frame analyses for both even and odd kept-frame counts", () => {
+    const all = record(30, 60, middleTremor);
+    // Dropping index i % 3 === 2 from 1800 frames keeps 1200 (even); also dropping the last frame keeps 1199 (odd).
+    const skipped = all.filter((_, i) => i % 3 !== 2);
+    for (const frames of [skipped, skipped.slice(0, -1)]) {
+      const r = ok(analyzeHand(frames));
+      expect(r.sourceFps).toBeGreaterThan(39);
+      expect(r.sourceFps).toBeLessThan(41);
+      expect(r.missingFraction).toBeLessThan(0.01);
+      const band = r.fingers.middle.tip!.band;
+      expect(band[0]).toBe(2);
+      expect(band[1]).toBeCloseTo(18, 0);
+    }
+    expect(skipped.length % 2).toBe(0);
+    expect(skipped.slice(0, -1).length % 2).toBe(1);
+  });
+
   it("timestamps in milliseconds → bad_timestamps", () => {
     const frames = record(30, 60, middleTremor).map((f) => ({ tS: f.tS * 1000, xy: f.xy }));
     expect(analyzeHand(frames)).toEqual({ reason: "bad_timestamps" });
