@@ -1,0 +1,9 @@
+node_modules/
+analysis/.venv/
+__pycache__/
+.ipynb_checkpoints/
+recordings/
+*.webm
+*.mp4
+*.mov
+.DS_Store
