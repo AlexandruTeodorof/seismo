@@ -15,7 +15,7 @@ A personal, local-first PWA (TypeScript) that measures finger tremor from the ca
 - Not a medical device: show measurements and trends only, never diagnosis labels. Interpretation thresholds are advisory and adjustable.
 - Data never leaves the device: no account, no server, no telemetry. Export is manual.
 - No real recordings in git (`.gitignore`); fixtures are synthetic only.
-- Gaps are flagged, never invented. More than 10% missing frames means the step is invalid.
+- Gaps are flagged, never invented. More than 10% of expected frames missing (expected = time span x median frame rate, so frames that never arrived count), or an effective rate of detected frames below 20 fps, makes a step invalid.
 - Every result carries `ALGORITHM_VERSION` so stored data can be recomputed.
 
 ## Workflow
@@ -39,15 +39,16 @@ TypeScript (from `app/`):
 - `npx tsx scripts/demo-stage1.ts` prints analyzeHand results for synthetic hands
 
 Python (from `analysis/`):
-- On this machine ensurepip is unavailable, so the venv was made with `python3 -m venv --without-pip --system-site-packages analysis/.venv` (numpy/scipy come from the system) and pytest was installed into it with the system pip. On machines with venv support use the normal `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`.
+- On this machine ensurepip is unavailable, so the venv was made with `python3 -m venv --without-pip --system-site-packages analysis/.venv` (numpy/scipy come from the system) and pytest was installed into it with the system pip: `pip --python analysis/.venv/bin/python install pytest` (from the repo root). On machines with venv support use the normal `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`.
 - `cd analysis && .venv/bin/pytest`
 - Regenerate fixtures: `.venv/bin/python make_fixtures.py`
 
 ## Architecture decisions
 
 - **Fixed 64 Hz analysis rate.** Every signal is resampled to 64 Hz, so a 4 s window is 256 samples (radix-2 FFT, no padding tricks) and all metrics share one time base regardless of camera fps.
-- **Band** is 2 to min(20, 0.45 x sourceFps) Hz (a 24 fps camera sees up to 10.8 Hz).
+- **Band** is 2 to min(20, 0.45 x sourceFps) Hz (a 24 fps camera sees up to 10.8 Hz). sourceFps is the effective rate of detected frames.
 - **x, y only.** Never use MediaPipe z. Positions are normalised by hand size (wrist to middle MCP).
+- **Square units in.** `LandmarkFrame.xy` must have equal x and y scale: the caller multiplies MediaPipe's normalised x by imageWidth / imageHeight before passing frames (otherwise angles and principal axes are wrong on landscape cameras).
 - **TS is cross-checked against independent SciPy fixtures** in `fixtures/reference`. TS tests read the JSON and never call Python.
 - **Bump `ALGORITHM_VERSION`** (app/src/dsp/types.ts) whenever any metric's output changes, and regenerate fixtures if the reference changed too.
 - **TSI follows di Biase 2017:** the signal is band-passed around the measured peak (peak +/- 2 Hz, order 3, zero-phase) before counting zero crossings.

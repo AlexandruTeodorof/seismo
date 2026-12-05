@@ -1,8 +1,13 @@
 import { FINGERS, type Finger } from "./types";
 
+/**
+ * One camera frame. `tS` is in seconds. `xy` holds 21 × (x, y) in SQUARE units (equal scale on
+ * both axes): MediaPipe's normalised coords are not square on non-square images, so the caller must
+ * multiply x by (imageWidth / imageHeight) before passing frames. null = hand not detected.
+ */
 export interface LandmarkFrame {
   tS: number;
-  xy: Float32Array | null; // 21 × (x, y) in image-normalised units; null = hand not detected
+  xy: Float32Array | null;
 }
 
 export interface HandSignals {
