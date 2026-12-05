@@ -37,4 +37,14 @@ describe("synth", () => {
     const d = dropFrames(s, { fromS: 0.2, toS: 0.4 });
     expect(d.t.length).toBe(80);
   });
+  it("jerk step is added to a non-zero base signal", () => {
+    const base = sine({ hz: 5, amp: 1, durationS: 2, fps: 100 });
+    const j = injectJerks(base, { timesS: [1], amp: 3, durationMs: 100 });
+    for (let i = 0; i < base.t.length; i++) {
+      const u = base.t[i]! - 1;
+      const step = u <= 0 ? 0 : u >= 0.1 ? 3 : 1.5 * (1 - Math.cos((Math.PI * u) / 0.1));
+      expect(j.x[i]! - base.x[i]!).toBeCloseTo(step, 9);
+    }
+    expect(j.x[199]! - base.x[199]!).toBeCloseTo(3, 9);
+  });
 });

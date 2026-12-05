@@ -86,7 +86,8 @@ export function injectJerks(
     for (let i = 0; i < x.length; i++) {
       const u = sig.t[i]! - ts;
       if (u <= 0) continue;
-      x[i] = x[i]! + u >= d ? opts.amp : opts.amp * 0.5 * (1 - Math.cos((Math.PI * u) / d));
+      const step = u >= d ? opts.amp : opts.amp * 0.5 * (1 - Math.cos((Math.PI * u) / d));
+      x[i] = x[i]! + step;
     }
   }
   return { t: sig.t.slice(), x };
