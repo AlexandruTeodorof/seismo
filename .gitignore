@@ -10,3 +10,6 @@ recordings/
 app/public/mediapipe/
 seismo-landmarks-*.json
 app/dist/
+
+# founder notes and screenshots (local only)
+notes/
