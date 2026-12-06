@@ -1,31 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { handSignals, type LandmarkFrame } from "./landmarks";
-
-// Fixed open hand in normalised image coords: wrist–middle-MCP distance 0.2 (the hand size).
-type P = [number, number];
-function openHand(): P[] {
-  const w: P = [0.5, 0.8];
-  const pts: P[] = new Array(21);
-  pts[0] = w;
-  const along = (from: P, dir: P, k: number): P => [from[0] + dir[0] * k, from[1] + dir[1] * k];
-  for (const [mcpIdx, mcp] of [[5, [0.44, 0.62]], [9, [0.5, 0.6]], [13, [0.56, 0.62]], [17, [0.61, 0.65]]] as [number, P][]) {
-    const d: P = [mcp[0] - w[0], mcp[1] - w[1]];
-    pts[mcpIdx] = mcp;
-    for (let k = 1; k <= 3; k++) pts[mcpIdx + k] = along(mcp, d, 0.3 * k);
-  }
-  pts[1] = [0.44, 0.76];
-  const td: P = [-0.04, -0.06];
-  for (let k = 2; k <= 4; k++) pts[k] = along(pts[1], td, k - 1);
-  return pts;
-}
+import { handXy, openHand, type P } from "../test/hand";
 
 function frame(tS: number, pts: P[]): LandmarkFrame {
-  const xy = new Float32Array(42);
-  pts.forEach(([x, y], i) => {
-    xy[2 * i] = x;
-    xy[2 * i + 1] = y;
-  });
-  return { tS, xy };
+  return { tS, xy: handXy(pts) };
 }
 
 describe("handSignals", () => {
