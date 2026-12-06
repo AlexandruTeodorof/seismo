@@ -1,2 +1,326 @@
-const app = document.querySelector<HTMLDivElement>("#app");
-if (app) app.textContent = "Seismo capture lab";
+// Capture lab: wires camera / video file, landmarker, pipeline, quality, cues, recording and analysis.
+import { cameraErrorMessage, openCamera } from "../capture/camera";
+import { FrameClock } from "../capture/clock";
+import type { Lang } from "../capture/cues";
+import { createLandmarker, type Landmarker } from "../capture/landmarker";
+import { startFrameLoop } from "../capture/loop";
+import { drawOverlay } from "../capture/overlay";
+import { createPipeline } from "../capture/pipeline";
+import { meanLuma, RateMeter } from "../capture/quality";
+import type { Session, SessionMeta } from "../capture/session";
+import { speak, unlockSpeech } from "../capture/speech";
+import type { CapturedFrame, FrameMeta, RawHand } from "../capture/types";
+import { ALGORITHM_VERSION } from "../dsp/types";
+import { downloadSession, renderResults, type SessionAnalysis } from "./results";
+import { formatStatus, HandQualityBuffers } from "./status";
+import { END_TEXT, StepRunner } from "./step";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const video = $<HTMLVideoElement>("video");
+const canvas = $<HTMLCanvasElement>("overlay");
+const ctx = canvas.getContext("2d")!;
+const btnCamera = $<HTMLButtonElement>("start-camera");
+const fileInput = $<HTMLInputElement>("file");
+const selView = $<HTMLSelectElement>("view");
+const selLang = $<HTMLSelectElement>("lang");
+const selDuration = $<HTMLSelectElement>("duration");
+const btnRecord = $<HTMLButtonElement>("record");
+const btnStop = $<HTMLButtonElement>("stop");
+const btnExport = $<HTMLButtonElement>("export");
+const cueEl = $<HTMLDivElement>("cue");
+const messageEl = $<HTMLDivElement>("message");
+const statusEl = $<HTMLDivElement>("status");
+const resultsEl = $<HTMLDivElement>("results");
+
+const lumaCanvas = document.createElement("canvas");
+lumaCanvas.width = 64;
+lumaCanvas.height = 36;
+const lumaCtx = lumaCanvas.getContext("2d", { willReadFrequently: true });
+
+// ---- source and tracking state ----
+let landmarker: Landmarker | null = null;
+let stopLoop: (() => void) | null = null;
+let stream: MediaStream | null = null;
+let objectUrl: string | null = null;
+let source: SessionMeta["source"] = "camera";
+let facingMode: string | null = null;
+let reportedFps: number | null = null;
+let cameraMeter = new RateMeter();
+let inferMeter = new RateMeter();
+let clock = new FrameClock(); // mirrors the pipeline's clock (same frames, same resets) for status and meta
+let dims: { w: number; h: number } | null = null;
+let luma: number | null = null;
+let lastHands: RawHand[] = [];
+const quality = new HandQualityBuffers();
+let lastSession: Session | null = null;
+
+const viewMode = () => selView.value as SessionMeta["viewMode"];
+const setMessage = (text: string) => (messageEl.textContent = text);
+
+const pipeline = createPipeline({
+  inputMirrored: false, // camera and file frames are raw (unmirrored)
+  detect: (tS) => {
+    if (!landmarker) return [];
+    const hands = landmarker.detect(video, tS);
+    inferMeter.tick(performance.now() / 1000);
+    return hands;
+  },
+  onFrame: handleFrame,
+  onResize: handleResize,
+});
+
+function resetTracking(): void {
+  pipeline.reset();
+  clock = new FrameClock();
+  quality.clear();
+}
+
+function onVideoFrame(m: FrameMeta): void {
+  cameraMeter.tick(m.now / 1000);
+  dims = { w: m.width, h: m.height };
+  clock.next(m); // before the pipeline so meta written from onFrame sees this frame
+  pipeline.onVideoFrame(m);
+}
+
+function handleFrame(f: CapturedFrame): void {
+  lastHands = f.hands;
+  if (dims) quality.push(f, dims.w / dims.h);
+  step.onFrame(f);
+  draw();
+}
+
+function handleResize(w: number, h: number): void {
+  if (step.active) step.stop("resized");
+  else setMessage(`Video size changed to ${w}x${h}.`);
+  resetTracking(); // keep live tracking going at the new size (also resets the mirror clock)
+}
+
+function draw(): void {
+  if (dims && (canvas.width !== dims.w || canvas.height !== dims.h)) {
+    canvas.width = dims.w;
+    canvas.height = dims.h;
+  }
+  drawOverlay(ctx, lastHands, viewMode(), step.countdown);
+}
+
+// ---- recording step ----
+const round1 = (v: number) => Math.round(v * 10) / 10;
+const step = new StepRunner({
+  cue(text, lang) {
+    cueEl.textContent = text;
+    speak(text, lang); // false only means "no voice this time"; the text is always shown
+  },
+  begin: resetTracking,
+  meta: (durationS) => ({
+    format: "seismo-landmarks",
+    formatVersion: 1,
+    algorithmVersion: ALGORITHM_VERSION,
+    createdAt: new Date().toISOString(),
+    source,
+    facingMode,
+    imageWidth: dims?.w ?? video.videoWidth,
+    imageHeight: dims?.h ?? video.videoHeight,
+    reportedFps,
+    measuredCameraFps: null,
+    inferenceFps: null,
+    delegate: landmarker?.delegate ?? "CPU",
+    clock: "mediaTime",
+    viewMode: viewMode(),
+    userAgent: navigator.userAgent,
+    aborted: null,
+    plannedDurationS: durationS,
+  }),
+  endPatch: () => ({
+    measuredCameraFps: round1(cameraMeter.rate()),
+    inferenceFps: round1(inferMeter.rate()),
+    clock: clock.source,
+  }),
+  end(session, reason) {
+    updateButtons();
+    if (reason !== null) cueEl.textContent = "";
+    if (!session) {
+      setMessage(END_TEXT.cancelled);
+      return;
+    }
+    if (session.meta.aborted !== null) setMessage(END_TEXT[session.meta.aborted]);
+    lastSession = session;
+    updateButtons();
+    analyse(session);
+  },
+});
+
+// ---- analysis worker ----
+const worker = new Worker(new URL("../capture/analysis.worker.ts", import.meta.url), { type: "module" });
+const pending: Session["meta"][] = []; // the worker answers in order
+worker.onmessage = (e: MessageEvent<{ result?: SessionAnalysis; error?: string }>) => {
+  const meta = pending.shift();
+  if (e.data.error !== undefined) resultsEl.textContent = `Analysis failed: ${e.data.error}`;
+  else if (e.data.result && meta) renderResults(resultsEl, e.data.result, meta);
+};
+worker.onerror = (e) => {
+  pending.length = 0;
+  resultsEl.textContent = `Analysis worker failed: ${e.message}`;
+};
+
+function analyse(session: Session): void {
+  pending.push(session.meta);
+  resultsEl.textContent = "Analysing…";
+  worker.postMessage({ session });
+}
+
+// ---- sources ----
+function warmVoices(): void {
+  try {
+    if (typeof speechSynthesis !== "undefined") speechSynthesis.getVoices();
+  } catch {
+    // speech is optional
+  }
+}
+
+function stopSource(): void {
+  step.stop("stopped_early");
+  stopLoop?.();
+  stopLoop = null;
+  stream?.getTracks().forEach((t) => t.stop());
+  stream = null;
+  video.pause();
+  video.srcObject = null;
+  if (objectUrl) {
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(objectUrl);
+    objectUrl = null;
+  }
+  landmarker?.close();
+  landmarker = null;
+  resetTracking();
+  cameraMeter = new RateMeter();
+  inferMeter = new RateMeter();
+  dims = null;
+  lastHands = [];
+  updateButtons();
+}
+
+async function startTracking(): Promise<void> {
+  try {
+    landmarker = await createLandmarker(); // fresh per source so its timestamps start clean
+  } catch (e) {
+    setMessage(`Could not load the hand model: ${e instanceof Error ? e.message : String(e)}`);
+    return;
+  }
+  stopLoop = startFrameLoop(video, onVideoFrame);
+  updateButtons();
+}
+
+let busy = false;
+async function withBusy(fn: () => Promise<void>): Promise<void> {
+  if (busy) return;
+  busy = true;
+  updateButtons();
+  try {
+    await fn();
+  } finally {
+    busy = false;
+    updateButtons();
+  }
+}
+
+btnCamera.addEventListener("click", () => {
+  unlockSpeech(); // must run inside the tap handler (iOS)
+  warmVoices();
+  void withBusy(async () => {
+    stopSource();
+    setMessage("");
+    try {
+      const cam = await openCamera(video);
+      stream = cam.stream;
+      source = "camera";
+      facingMode = cam.settings.facingMode ?? "user";
+      reportedFps = cam.settings.frameRate ?? null;
+    } catch (e) {
+      setMessage(cameraErrorMessage(e));
+      return;
+    }
+    await startTracking();
+  });
+});
+
+fileInput.addEventListener("change", () => {
+  const file = fileInput.files?.[0];
+  if (!file) return;
+  void withBusy(async () => {
+    stopSource();
+    setMessage("");
+    objectUrl = URL.createObjectURL(file);
+    video.src = objectUrl;
+    source = "file";
+    facingMode = null;
+    reportedFps = null;
+    try {
+      await video.play();
+    } catch (e) {
+      setMessage(`Could not play the video: ${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
+    await startTracking();
+  });
+});
+
+// ---- controls ----
+function updateButtons(): void {
+  btnCamera.disabled = busy;
+  fileInput.disabled = busy;
+  btnRecord.disabled = busy || !landmarker || !stopLoop || step.active;
+  btnStop.disabled = !step.active;
+  btnExport.disabled = lastSession === null;
+}
+
+btnRecord.addEventListener("click", () => {
+  unlockSpeech();
+  warmVoices();
+  if (!landmarker || step.active) return;
+  setMessage("");
+  step.start(Number(selDuration.value), selLang.value as Lang);
+  updateButtons();
+});
+btnStop.addEventListener("click", () => step.stop("stopped_early"));
+btnExport.addEventListener("click", () => {
+  if (lastSession) downloadSession(lastSession);
+});
+selView.addEventListener("change", draw);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") step.stop("hidden");
+});
+
+// ---- live status, every 500 ms ----
+function sampleLuma(): void {
+  if (!lumaCtx || !stopLoop || video.readyState < 2 || !video.videoWidth) return;
+  try {
+    lumaCtx.drawImage(video, 0, 0, 64, 36);
+    luma = meanLuma(lumaCtx.getImageData(0, 0, 64, 36).data);
+  } catch {
+    luma = null;
+  }
+}
+
+setInterval(() => {
+  sampleLuma();
+  statusEl.textContent = formatStatus({
+    source: stopLoop ? `${source}${facingMode ? ` (facing ${facingMode})` : ""}` : "none",
+    videoW: dims?.w ?? video.videoWidth,
+    videoH: dims?.h ?? video.videoHeight,
+    delegate: landmarker?.delegate ?? "-",
+    clock: clock.source,
+    fellBack: clock.fellBack,
+    reportedFps,
+    cameraFps: cameraMeter.rate(),
+    inferenceFps: inferMeter.rate(),
+    luma,
+    left: quality.assess("left", luma),
+    right: quality.assess("right", luma),
+    step: step.statusText(),
+  });
+}, 500);
+
+warmVoices();
+updateButtons();

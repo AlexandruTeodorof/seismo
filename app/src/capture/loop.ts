@@ -1,14 +1,31 @@
 import type { FrameMeta } from "./types";
 
+/**
+ * Calls onFrame once per new video frame until the returned stop function is called.
+ * The next callback is registered before onFrame runs, so an exception in onFrame
+ * never kills the loop; each distinct error message is logged once.
+ */
 export function startFrameLoop(video: HTMLVideoElement, onFrame: (m: FrameMeta) => void): () => void {
   let stopped = false;
   let handle = 0;
+  const logged = new Set<string>();
+  const safe = (m: FrameMeta) => {
+    try {
+      onFrame(m);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (!logged.has(msg)) {
+        logged.add(msg);
+        console.error("frame loop: onFrame threw", e);
+      }
+    }
+  };
 
   if (typeof video.requestVideoFrameCallback === "function") {
     const cb: VideoFrameRequestCallback = (now, meta) => {
       if (stopped) return;
-      onFrame({ now, mediaTime: meta.mediaTime, width: meta.width, height: meta.height });
       handle = video.requestVideoFrameCallback(cb);
+      safe({ now, mediaTime: meta.mediaTime, width: meta.width, height: meta.height });
     };
     handle = video.requestVideoFrameCallback(cb);
     return () => {
@@ -20,16 +37,16 @@ export function startFrameLoop(video: HTMLVideoElement, onFrame: (m: FrameMeta) 
   let lastTime = -1;
   const tick = () => {
     if (stopped) return;
+    handle = requestAnimationFrame(tick);
     if (video.currentTime !== lastTime && video.videoWidth > 0) {
       lastTime = video.currentTime;
-      onFrame({
+      safe({
         now: performance.now(),
         mediaTime: video.currentTime,
         width: video.videoWidth,
         height: video.videoHeight,
       });
     }
-    handle = requestAnimationFrame(tick);
   };
   handle = requestAnimationFrame(tick);
   return () => {
