@@ -58,4 +58,51 @@ describe("FrameClock", () => {
     expect(c.next(meta(30, NaN))).toBeCloseTo(0.03, 9);
     expect(c.fellBack).toBe(true);
   });
+
+  const pm = (now: number, presentedFrames: number, mediaTime?: number, captureTime?: number) => ({
+    now, mediaTime, presentedFrames, captureTime, width: 720, height: 1280,
+  });
+
+  it("falls back to captureTime when mediaTime is stuck but frames are presented (iOS live camera)", () => {
+    const c = new FrameClock();
+    expect(c.next(pm(5000, 1, 7.0, 1000))).toBe(0);
+    expect(c.next(pm(5040, 2, 7.0, 1033.3))).toBeCloseTo(0.0333, 6);
+    expect(c.next(pm(5080, 3, 7.0, 1066.7))).toBeCloseTo(0.0667, 6);
+    expect(c.source).toBe("captureTime");
+    expect(c.fellBack).toBe(true);
+  });
+
+  it("falls back to now when mediaTime is stuck and there is no captureTime", () => {
+    const c = new FrameClock();
+    expect(c.next(pm(5000, 1, 7.0))).toBe(0);
+    expect(c.next(pm(5040, 2, 7.0))).toBeCloseTo(0.04, 9);
+    expect(c.next(pm(5100, 3, 7.0))).toBeCloseTo(0.1, 9);
+    expect(c.source).toBe("now");
+    expect(c.fellBack).toBe(true);
+  });
+
+  it("returns null for a repeated presentedFrames even if mediaTime changed", () => {
+    const c = new FrameClock();
+    c.next(pm(0, 5, 1.0, 100));
+    expect(c.next(pm(10, 5, 1.5, 110))).toBeNull();
+    expect(c.source).toBe("mediaTime");
+    expect(c.fellBack).toBe(false);
+    expect(c.next(pm(40, 6, 1.5, 140))).toBeCloseTo(0.5, 9);
+  });
+
+  it("uses captureTime from the first frame when mediaTime is absent", () => {
+    const c = new FrameClock();
+    expect(c.next(pm(0, 1, undefined, 500))).toBe(0);
+    expect(c.next(pm(30, 2, undefined, 533))).toBeCloseTo(0.033, 9);
+    expect(c.source).toBe("captureTime");
+    expect(c.fellBack).toBe(false);
+  });
+
+  it("returns null for a captureTime that does not advance", () => {
+    const c = new FrameClock();
+    c.next(pm(0, 1, undefined, 500));
+    expect(c.next(pm(30, 2, undefined, 500))).toBeNull();
+    expect(c.next(pm(60, 3, undefined, 490))).toBeNull();
+    expect(c.next(pm(90, 4, undefined, 520))).toBeCloseTo(0.02, 9);
+  });
 });

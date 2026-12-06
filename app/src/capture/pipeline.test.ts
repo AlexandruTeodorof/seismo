@@ -44,4 +44,14 @@ describe("pipeline", () => {
     expect(frames).toHaveLength(2);
     expect(frames[1]!.tS).toBe(0);
   });
+
+  it("detects on every frame when mediaTime is stuck but presentedFrames advances", () => {
+    const { detect, frames, p } = setup();
+    for (let i = 0; i < 5; i++) {
+      p.onVideoFrame({ now: 1000 + i * 33, mediaTime: 7, presentedFrames: i + 1, captureTime: 500 + i * 33, width: 720, height: 1280 });
+    }
+    expect(detect).toHaveBeenCalledTimes(5);
+    expect(frames).toHaveLength(5);
+    expect(frames[4]!.tS).toBeCloseTo(0.132, 6);
+  });
 });
