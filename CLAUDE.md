@@ -29,6 +29,8 @@ Build one stage at a time, with tests, and ask the founder before starting the n
 
 ```
 app/        Vite + TypeScript. app/src/dsp = Stage 1 signal core (public entry: analyzeHand in analyze.ts)
+            app/src/capture = Stage 2 camera, MediaPipe landmarker, frame loop, quality, session recording, analysis worker
+            app/src/lab = capture lab page (app/index.html) for device checks
 analysis/   Python (numpy, scipy, pytest): independent SciPy reference; make_fixtures.py writes the fixtures
 fixtures/   reference/ = JSON produced by analysis/, read by the TS tests
 ```
@@ -40,6 +42,9 @@ TypeScript (from `app/`):
 - `npm test` (all), `npx vitest run src/dsp/<file>.test.ts` (one file)
 - `npm run typecheck`
 - `npx tsx scripts/demo-stage1.ts` prints analyzeHand results for synthetic hands
+- `npm run dev` (fetches assets, then Vite), `npm run dev:lan` (HTTPS on the LAN, for phone tests), `npm run build`, `npm run preview` (serves dist with the vercel.json headers)
+- `npm run assets` downloads the MediaPipe wasm and model into `app/public/mediapipe/` (gitignored, served from our own origin)
+- Hosting: Vercel, Root Directory `app`; headers and build settings in `app/vercel.json`
 
 Python (from `analysis/`):
 - On this machine ensurepip is unavailable, so the venv was made with `python3 -m venv --without-pip --system-site-packages analysis/.venv` (numpy/scipy come from the system) and pytest was installed into it with the system pip: `pip --python analysis/.venv/bin/python install pytest` (from the repo root). On machines with venv support use the normal `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`.

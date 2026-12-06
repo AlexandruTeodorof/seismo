@@ -59,7 +59,7 @@ Seismo works in current Chrome, Edge, Brave and Firefox on a computer, Safari an
 | Stage | What | Status |
 |---|---|---|
 | 1 | Signal core: TypeScript signal processing, cross-checked against an independent SciPy reference | Done |
-| 2 | Camera tracking: live camera, hand overlay, quality indicator, frame-rate measurement, landmark export, Vercel hosting | Planned ([plan](docs/superpowers/plans/2026-12-06-stage2-camera-tracking.md)) |
+| 2 | Camera tracking: live camera, hand overlay, quality indicator, frame-rate measurement, landmark export, Vercel hosting | Built; device checks pending ([plan](docs/superpowers/plans/2026-12-06-stage2-camera-tracking.md), [notes](docs/stage2-notes.md)) |
 | 3 | Quick check end to end: first run, self-rating, guided steps, on-device storage, results, history, Romanian and English | |
 | 4 | Trends, Compare view, normal-variation band, discrepancy notice, PDF report, clips, backup | |
 | 5 | Full assessment: remaining tasks, metronome, observations | |
