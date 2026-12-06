@@ -10,6 +10,7 @@ describe("dsp purity", () => {
     it(`${f} has no node: imports or DOM globals`, () => {
       const text = readFileSync(dir + f, "utf8");
       expect(text).not.toMatch(/from\s+["']node:/);
+      expect(text).not.toMatch(/(?:import|require)\s*\(?\s*["']node:/);
       expect(text).not.toMatch(/\b(document|window|navigator)\./);
     });
   }
