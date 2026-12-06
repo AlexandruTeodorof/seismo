@@ -28,10 +28,11 @@ describe("detectJerks", () => {
     expect(out.events).toHaveLength(0);
   });
 
-  it("rejects a slow 400 ms movement split by a single dropped frame", () => {
+  it("rejects a slow 400 ms movement split by a clear gap", () => {
     const s = injectJerks(base(), { timesS: [30], amp: 30, durationMs: 400 });
     const mid = 30.2;
-    expect(run(dropFrames(s, { fromS: mid - 0.5 / 60, toS: mid + 0.5 / 60 })).events).toHaveLength(0);
+    // Three dropped frames leave a 4/60 s interval, a clear gap (> 2.5 x median), so the run splits into halves under 150 ms.
+    expect(run(dropFrames(s, { fromS: mid - 1.5 / 60, toS: mid + 1.5 / 60 })).events).toHaveLength(0);
   });
 
   it("ignores a jerk inside a dropped-frame gap", () => {

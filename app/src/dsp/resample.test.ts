@@ -36,6 +36,22 @@ describe("resample", () => {
     const r = resampleUniform(Float64Array.from(keep, (i) => s.t[i]!), Float64Array.from(keep, (i) => s.x[i]!));
     expect(r.missingFraction).toBeLessThan(0.12);
   });
+  it("steady skipping of every 3rd frame is not a gap (both parities)", () => {
+    for (const durationS of [10, 10 + 1 / 60]) {
+      const s = sine({ hz: 5, amp, durationS, fps: 60 });
+      const keep = Array.from(s.t.keys()).filter((i) => i % 3 !== 2);
+      const r = resampleUniform(Float64Array.from(keep, (i) => s.t[i]!), Float64Array.from(keep, (i) => s.x[i]!));
+      expect(r.valid.every((v) => v === 1)).toBe(true);
+      expect(r.missingFraction).toBe(0);
+    }
+  });
+  it("flags a 3-frame hole as a clear gap", () => {
+    const s = sine({ hz: 5, amp, durationS: 10, fps: 60 });
+    const d = dropFrames(s, { fromS: 5 - 1.5 / 60, toS: 5 + 1.5 / 60 });
+    const r = resampleUniform(d.t, d.x);
+    expect(r.missingFraction).toBeGreaterThan(0);
+    expect(r.valid.some((v) => v === 0)).toBe(true);
+  });
   it("cleans timestamps", () => {
     const c = cleanTimestamps(
       Float64Array.from([0, 0.016, 0.016, 0.01, 0.033, NaN]),
