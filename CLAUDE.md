@@ -1,63 +1,55 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
-## Project state
-
-Pre-implementation. The only source of truth is `Specificație aplicație de măsurare a tremorului.md` (Romanian; the spec refers to it as `SPEC.md`). No code, build tooling or git repo exists yet. The spec's own workflow: implement **one stage at a time, with tests, and ask before moving to the next stage**. After Stage 1, update this file with the chosen stack details and the real build/test commands.
+Guidance for Claude Code (claude.ai/code) in this repository.
 
 ## What the app is
 
-A personal, local-first PWA (TypeScript) that measures finger tremor from the camera (MediaPipe Hand Landmarker) and accelerometer, producing objective metrics a patient brings to their neurologist. Clinical context: right-hand distal dystonic tremor affecting fingers III–V; finger II is the control, and the left hand is the asymmetry control. It replaces an older prototype ("Jurnal de tremor") that tracked one point via template matching on uploaded video and read phyphox CSVs.
+A personal, local-first PWA (TypeScript) that measures finger tremor from the camera (MediaPipe Hand Landmarker) and produces objective metrics a patient brings to their neurologist. Clinical context: right-hand distal dystonic tremor affecting fingers III-V; finger II is the control, the left hand is the asymmetry control.
 
-Hard rules from the spec:
-- **Not a medical device**: the UI shows measurements and trends only, never diagnostic labels. Interpretation thresholds (regular/moderate/irregular) are advisory and adjustable.
-- **Data never leaves the device**: no account, no server, no telemetry. Export is manual (JSON/CSV raw, one-page PDF report with no identifying data).
-- Real recordings stay out of git (`.gitignore`); fixtures must be synthetic or anonymized.
-- Dropped frames are flagged, never invented. >10% missing frames ⇒ invalid session.
-- Every session stores the **algorithm version** so old data can be recomputed.
+## Source of truth
 
-## Planned architecture
+`docs/superpowers/specs/2026-12-05-tremor-tracker-design.md` is the current design. The original spec `Specificație aplicație de măsurare a tremorului.md` (Romanian) is superseded wherever they differ. Stage list is design section 11; stage plans and review notes live in `.superpowers/sdd/`.
+
+## Hard product rules
+
+- Not a medical device: show measurements and trends only, never diagnosis labels. Interpretation thresholds are advisory and adjustable.
+- Data never leaves the device: no account, no server, no telemetry. Export is manual.
+- No real recordings in git (`.gitignore`); fixtures are synthetic only.
+- Gaps are flagged, never invented. More than 10% of expected frames missing (expected = frames plus those missing inside clear gaps longer than 2.5x the median interval; steady frame skipping is judged by the effective rate instead), or an effective rate of detected frames below 20 fps, makes a step invalid.
+- Every result carries `ALGORITHM_VERSION` so stored data can be recomputed.
+
+## Workflow
+
+Build one stage at a time, with tests, and ask the founder before starting the next stage. Stage 1 (signal core) is done; Stage 2 is camera tracking.
+
+## Layout
 
 ```
-app/        PWA: src/capture, src/tracking, src/dsp, src/storage, src/report, src/ui
-analysis/   Python (numpy, scipy, pandas, Jupyter) — independent re-implementation to validate the TS DSP
-fixtures/   synthetic signals and anonymized test recordings
+app/        Vite + TypeScript. app/src/dsp = Stage 1 signal core (public entry: analyzeHand in analyze.ts)
+analysis/   Python (numpy, scipy, pytest): independent SciPy reference; make_fixtures.py writes the fixtures
+fixtures/   reference/ = JSON produced by analysis/, read by the TS tests
 ```
 
-Stack: Vite + TypeScript + (Svelte or React — undecided), MediaPipe Tasks Vision, `getUserMedia` at 60 fps when possible with `requestVideoFrameCallback` for exact timestamps, `DeviceMotionEvent` (iOS needs permission) + phyphox CSV import, processing in a Web Worker, IndexedDB via Dexie, uPlot or Observable Plot. Tests: Vitest on synthetic signals; pytest in `analysis/`.
+## Commands
 
-One-directional data flow: capture → timestamped hand landmarks → per-finger signals → filtering → metrics → saved session → report.
+TypeScript (from `app/`):
+- `cd app && npm install`
+- `npm test` (all), `npx vitest run src/dsp/<file>.test.ts` (one file)
+- `npm run typecheck`
+- `npx tsx scripts/demo-stage1.ts` prints analyzeHand results for synthetic hands
 
-### DSP pipeline (order matters)
+Python (from `analysis/`):
+- On this machine ensurepip is unavailable, so the venv was made with `python3 -m venv --without-pip --system-site-packages analysis/.venv` (numpy/scipy come from the system) and pytest was installed into it with the system pip: `pip --python analysis/.venv/bin/python install pytest` (from the repo root). On machines with venv support use the normal `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`.
+- `cd analysis && .venv/bin/pytest`
+- Regenerate fixtures: `.venv/bin/python make_fixtures.py`
 
-1. Landmarks used: wrist 0, MCPs 5/9/13/17, tips 8/12/16/20, each with frame time.
-2. Normalize by wrist–MCP III distance (landmarks 0–9) and subtract wrist motion.
-3. Per finger: MCP flexion angle (wrist→MCP vs MCP→PIP vectors) and tip displacement along principal axis (PCA).
-4. Resample to uniform rate by linear interpolation; mark gaps.
-5. Filter: 2–20 Hz bandpass (Butterworth order 4, zero-phase) for tremor; separate <1 Hz lowpass for slow posture/flexion drift.
-6. Welch spectrum (4 s Hann windows, 50% overlap): peak freq, half-power width, power within ±1 Hz of peak, spectral entropy. Regularity R = power within ±1 Hz of peak / power in 2–20 Hz.
-7. Variability: peak frequency over 4 s windows, 1 s step; SD and CV.
-8. Jerks: velocity peaks > median + 5×MAD, duration <150 ms, counted per minute.
-9. Inter-finger spectral coherence at peak frequency.
-10. Quality: mean detection confidence, % valid frames, lighting; below threshold ⇒ session marked unreliable.
+## Architecture decisions
 
-Metrics are computed separately for fingers III, IV, V (II as control).
-
-### Data model (IndexedDB)
-
-- `Session`: id, local datetime, protocol, steps, algorithm version, device, actual fps.
-- `Step`: session id, type, hand, duration, quality score, compressed raw landmarks (Float32Array), per-finger metrics.
-- `Context`: caffeine (hours since), nicotine, sleep hours, stress 0–10, medication + dose, sensory symptoms (fingers, duration), free notes.
-
-Standard ~5 min protocol: rest 30 s, posture 30 s, lateral posture 30 s, mouse 60 s, action 30 s, entrainment 30 s (left hand taps 3 Hz to metronome, right in posture), left-hand posture 30 s. Sessions must support before/after-treatment comparison.
-
-## Stages
-
-1. **DSP core** — `dsp` module + synthetic signal generator (5 Hz sine, variable-frequency sine, noise, sine with injected jerks). Tests check frequency within ±0.1 Hz and jerk count.
-2. **Video tracking** — Hand Landmarker on file and live camera, landmark overlay, raw landmark export; verify real fps and dropped frames.
-3. **Guided sessions** — standard protocol, context form, IndexedDB storage, history.
-4. **Accelerometer** — live DeviceMotion + phyphox CSV import, time-aligned with video.
-5. **Report & trends** — time charts with treatment markers, PDF for the doctor.
-
-Validation targets: video vs accelerometer peak frequency agree within ±0.3 Hz; TS results cross-checked against `analysis/` Python on the same data.
+- **Fixed 64 Hz analysis rate.** Every signal is resampled to 64 Hz, so a 4 s window is 256 samples (radix-2 FFT, no padding tricks) and all metrics share one time base regardless of camera fps.
+- **Band** is 2 to min(20, 0.45 x sourceFps) Hz (a 24 fps camera sees up to 10.8 Hz). sourceFps is the effective rate of detected frames.
+- **x, y only.** Never use MediaPipe z. Positions are normalised by hand size (wrist to middle MCP).
+- **Square units in.** `LandmarkFrame.xy` must have equal x and y scale: the caller multiplies MediaPipe's normalised x by imageWidth / imageHeight before passing frames (otherwise angles and principal axes are wrong on landscape cameras).
+- **TS is cross-checked against independent SciPy fixtures** in `fixtures/reference`. TS tests read the JSON and never call Python.
+- **Bump `ALGORITHM_VERSION`** (app/src/dsp/types.ts) whenever any metric's output changes, and regenerate fixtures if the reference changed too.
+- **TSI follows di Biase 2017:** the signal is band-passed around the measured peak (peak +/- 2 Hz, order 3, zero-phase) before counting zero crossings.
+- **`app/src/dsp` is pure:** no DOM or browser APIs, so it can run in a Web Worker.
