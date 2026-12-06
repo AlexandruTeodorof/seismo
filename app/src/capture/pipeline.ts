@@ -1,0 +1,38 @@
+import { FrameClock } from "./clock";
+import { labelHands } from "./hands";
+import type { CapturedFrame, FrameMeta, MpHand } from "./types";
+
+export interface PipelineDeps {
+  detect: (tS: number) => MpHand[];
+  inputMirrored: boolean;
+  onFrame: (f: CapturedFrame) => void;
+  onResize: (w: number, h: number) => void;
+}
+
+export function createPipeline(deps: PipelineDeps): { onVideoFrame(m: FrameMeta): void; reset(): void } {
+  let clock = new FrameClock();
+  let dims: { w: number; h: number } | null = null;
+  let resized = false;
+
+  return {
+    onVideoFrame(m) {
+      if (resized) return;
+      if (!dims) {
+        dims = { w: m.width, h: m.height };
+      } else if (m.width !== dims.w || m.height !== dims.h) {
+        resized = true;
+        deps.onResize(m.width, m.height);
+        return;
+      }
+      const tS = clock.next(m);
+      if (tS === null) return;
+      const hands = labelHands(deps.detect(tS), deps.inputMirrored);
+      deps.onFrame({ tS, hands });
+    },
+    reset() {
+      clock = new FrameClock();
+      dims = null;
+      resized = false;
+    },
+  };
+}
