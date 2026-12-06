@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { spectralMetrics } from "./spectral";
-import { loadFixture } from "./fixtures";
+import { loadFixture } from "../test/fixtures";
 import { sine, addNoise, rng } from "./synth";
 
 const FPS = 64;

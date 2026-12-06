@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { fft } from "./fft";
 import { hann, welchPsd, welchCsd } from "./welch";
-import { loadFixture } from "./fixtures";
+import { loadFixture } from "../test/fixtures";
 
 describe("fft", () => {
   it("impulse gives all ones", () => {

@@ -7,3 +7,6 @@ recordings/
 *.mp4
 *.mov
 .DS_Store
+app/public/mediapipe/
+seismo-landmarks-*.json
+app/dist/

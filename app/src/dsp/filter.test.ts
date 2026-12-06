@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { butterBandpass, butterLowpass, sosFreqResponse, tremorBand } from "./butter";
 import { sosFiltfilt } from "./filtfilt";
-import { loadFixture } from "./fixtures";
+import { loadFixture } from "../test/fixtures";
 
 const rms = (x: ArrayLike<number>, from = 0, to = x.length): number => {
   let s = 0;

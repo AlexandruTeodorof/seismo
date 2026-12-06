@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { coherenceAt } from "./coherence";
-import { loadFixture } from "./fixtures";
+import { loadFixture } from "../test/fixtures";
 import { sine, addNoise } from "./synth";
 
 const FPS = 64;
