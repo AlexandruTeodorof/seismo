@@ -12,6 +12,7 @@ export const END_TEXT: Record<AbortReason | "cancelled", string> = {
   hidden: "Aborted: the page was hidden during the step.",
   resized: "Aborted: the video size changed during the step.",
   cap: "Stopped: the recording reached the 10-minute cap.",
+  stalled: "Aborted: frames stopped arriving before the end of the step.",
   cancelled: "Cancelled during the countdown; nothing was recorded.",
 };
 
@@ -34,9 +35,10 @@ export class StepRunner {
     cues: { atS: number; text: string; fired: boolean }[];
     countdown: string | null;
     recorder: Recorder | null;
-    timer: number;
+    timer: ReturnType<typeof setInterval>;
     wake: WakeLockSentinel | null;
     lastFrameAt: number; // performance.now() ms of the last recorded frame
+    lastTS: number; // tS of the last recorded frame (-Infinity before the first)
   } | null = null;
 
   constructor(private hooks: StepHooks) {}
@@ -64,9 +66,10 @@ export class StepRunner {
       cues: cueSchedule(durationS, lang).map((c) => ({ ...c, fired: false })),
       countdown: null,
       recorder: null,
-      timer: window.setInterval(() => this.tick(), 50),
+      timer: setInterval(() => this.tick(), 50),
       wake: null,
       lastFrameAt: 0,
+      lastTS: -Infinity,
     };
     this.tick();
   }
@@ -76,6 +79,7 @@ export class StepRunner {
     const s = this.s;
     if (!s?.recorder) return;
     s.lastFrameAt = performance.now();
+    s.lastTS = f.tS;
     if (f.tS <= s.durationS && s.recorder.push(f) === "full") this.end(null);
     else if (f.tS >= s.durationS) this.end(null);
   }
@@ -105,9 +109,12 @@ export class StepRunner {
     }
     if (t >= 0 && !s.recorder) this.begin();
     // Normally a frame with tS >= durationS ends the step. Fallback for when frames stop
-    // arriving (e.g. a video file ended): end on the wall clock.
+    // arriving (e.g. a video file ended): end on the wall clock. If the last recorded frame
+    // is more than 0.5 s short of durationS the recording is truncated, so flag it "stalled".
     const stalled = performance.now() - Math.max(s.lastFrameAt, s.t0) > 1000;
-    if (s.recorder && t >= s.durationS && (stalled || t >= s.durationS + 5)) this.end(null);
+    if (s.recorder && t >= s.durationS && (stalled || t >= s.durationS + 5)) {
+      this.end(s.lastTS < s.durationS - 0.5 ? "stalled" : null);
+    }
   }
 
   private begin(): void {

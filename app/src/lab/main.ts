@@ -51,6 +51,7 @@ let hasPresented = false;
 let inferMeter = new RateMeter();
 let clock = new FrameClock(); // mirrors the pipeline's clock (same frames, same resets) for status and meta
 let dims: { w: number; h: number } | null = null;
+let lastVideoFrameS: number | null = null; // performance.now() s of the newest video frame
 let luma: number | null = null;
 let lastHands: RawHand[] = [];
 const quality = new HandQualityBuffers();
@@ -64,16 +65,19 @@ const pipeline = createPipeline({
   detect: (tS) => {
     if (!landmarker) return [];
     const hands = landmarker.detect(video, tS);
-    inferMeter.tick(performance.now() / 1000);
+    inferMeter.tick(nowS());
     return hands;
   },
   onFrame: handleFrame,
   onResize: handleResize,
 });
 
+const nowS = () => performance.now() / 1000;
+
 /** Camera fps from presented frames; falls back to the callback rate where presentedFrames is unavailable. */
 function cameraFps(): { fps: number; fromCallbacks: boolean } {
-  return hasPresented ? { fps: presentedMeter.rate(), fromCallbacks: false } : { fps: callbackMeter.rate(), fromCallbacks: true };
+  const t = nowS();
+  return hasPresented ? { fps: presentedMeter.rate(t), fromCallbacks: false } : { fps: callbackMeter.rate(t), fromCallbacks: true };
 }
 
 function resetTracking(): void {
@@ -83,6 +87,7 @@ function resetTracking(): void {
 }
 
 function onVideoFrame(m: FrameMeta): void {
+  lastVideoFrameS = m.now / 1000;
   callbackMeter.tick(m.now / 1000);
   hasPresented = m.presentedFrames !== undefined;
   if (m.presentedFrames !== undefined) presentedMeter.tick(m.now / 1000, m.presentedFrames);
@@ -93,7 +98,7 @@ function onVideoFrame(m: FrameMeta): void {
 
 function handleFrame(f: CapturedFrame): void {
   lastHands = f.hands;
-  if (dims) quality.push(f, dims.w / dims.h);
+  if (dims) quality.push(f, dims.w / dims.h, nowS());
   step.onFrame(f);
   draw();
 }
@@ -141,7 +146,7 @@ const step = new StepRunner({
   }),
   endPatch: () => ({
     measuredCameraFps: round1(cameraFps().fps),
-    inferenceFps: round1(inferMeter.rate()),
+    inferenceFps: round1(inferMeter.rate(nowS())),
     clock: clock.source,
   }),
   end(session, reason) {
@@ -208,8 +213,32 @@ function stopSource(): void {
   hasPresented = false;
   inferMeter = new RateMeter();
   dims = null;
+  lastVideoFrameS = null;
   lastHands = [];
   updateButtons();
+}
+
+/** The camera track ended or was muted (another app took it, permission revoked, device unplugged). */
+function cameraLost(text: string): void {
+  const wasRecording = step.recording;
+  const wasActive = step.active;
+  step.stop("stalled");
+  setMessage([text, wasRecording ? END_TEXT.stalled : wasActive ? END_TEXT.cancelled : ""].join(" ").trim());
+}
+
+const CAMERA_INTERRUPTED = "The camera was interrupted.";
+function watchTracks(s: MediaStream): void {
+  for (const track of s.getVideoTracks()) {
+    track.addEventListener("ended", () => {
+      if (stream === s) cameraLost("The camera stopped.");
+    });
+    track.addEventListener("mute", () => {
+      if (stream === s) cameraLost(CAMERA_INTERRUPTED);
+    });
+    track.addEventListener("unmute", () => {
+      if (stream === s && messageEl.textContent?.startsWith(CAMERA_INTERRUPTED)) setMessage("");
+    });
+  }
 }
 
 async function startTracking(): Promise<void> {
@@ -248,6 +277,7 @@ btnCamera.addEventListener("click", () => {
     try {
       const cam = await openCamera(video);
       stream = cam.stream;
+      watchTracks(cam.stream);
       source = "camera";
       facingMode = cam.settings.facingMode ?? "user";
       reportedFps = cam.settings.frameRate ?? null;
@@ -331,10 +361,11 @@ setInterval(() => {
     reportedFps,
     cameraFps: cameraFps().fps,
     cameraFromCallbacks: cameraFps().fromCallbacks,
-    inferenceFps: inferMeter.rate(),
+    inferenceFps: inferMeter.rate(nowS()),
+    frameAgeS: stopLoop ? (lastVideoFrameS === null ? Infinity : nowS() - lastVideoFrameS) : null,
     luma,
-    left: quality.assess("left", luma),
-    right: quality.assess("right", luma),
+    left: quality.assess("left", luma, nowS()),
+    right: quality.assess("right", luma, nowS()),
     step: step.statusText(),
   });
 }, 500);

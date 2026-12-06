@@ -18,7 +18,7 @@ export interface SessionMeta {
   clock: ClockSource;
   viewMode: "mirror" | "outline";
   userAgent: string;
-  aborted: null | "hidden" | "resized" | "cap" | "stopped_early";
+  aborted: null | "hidden" | "resized" | "cap" | "stopped_early" | "stalled";
   plannedDurationS: number | null;
 }
 

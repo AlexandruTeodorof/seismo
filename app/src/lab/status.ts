@@ -5,11 +5,17 @@ import type { CapturedFrame, ClockSource, HandLabel } from "../capture/types";
 
 const LABELS: readonly HandLabel[] = ["left", "right"];
 
-/** Quality samples per hand, trimmed to the last QUALITY.windowS seconds. */
+/**
+ * Quality samples per hand, trimmed to the last QUALITY.windowS seconds.
+ * Samples are on the frame clock (tS); wallS (seconds of performance.now()) maps the
+ * current time onto it so a stopped stream shows as "no_frames" instead of freezing.
+ */
 export class HandQualityBuffers {
   private buf: Record<HandLabel, QualitySample[]> = { left: [], right: [] };
+  private last: { tS: number; wallS: number } | null = null;
 
-  push(f: CapturedFrame, aspect: number): void {
+  push(f: CapturedFrame, aspect: number, wallS: number): void {
+    this.last = { tS: f.tS, wallS };
     for (const label of LABELS) {
       const b = this.buf[label];
       if (b.length > 0 && f.tS < b[b.length - 1]!.tS) b.length = 0; // clock restarted
@@ -25,10 +31,12 @@ export class HandQualityBuffers {
   clear(): void {
     this.buf.left = [];
     this.buf.right = [];
+    this.last = null;
   }
 
-  assess(label: HandLabel, luma: number | null): Quality {
-    return assessQuality(this.buf[label], luma);
+  assess(label: HandLabel, luma: number | null, wallS: number): Quality {
+    const nowS = this.last ? this.last.tS + (wallS - this.last.wallS) : Infinity;
+    return assessQuality(this.buf[label], luma, nowS);
   }
 }
 
@@ -43,6 +51,8 @@ export interface StatusSnapshot {
   cameraFps: number;
   cameraFromCallbacks: boolean; // true when the browser gives no presentedFrames
   inferenceFps: number;
+  /** Seconds since the newest video frame (Infinity before the first); null when no source is active. */
+  frameAgeS: number | null;
   luma: number | null;
   left: Quality;
   right: Quality;
@@ -61,7 +71,9 @@ export function formatStatus(s: StatusSnapshot): string {
   return [
     `source: ${s.source}   video: ${s.videoW}x${s.videoH}`,
     `delegate: ${s.delegate}   clock: ${s.clock}   fellBack: ${s.fellBack ? "yes" : "no"}`,
-    `fps: reported ${f1(s.reportedFps)} | camera ${f1(s.cameraFps)}${s.cameraFromCallbacks ? " (callbacks)" : ""} | inference ${f1(s.inferenceFps)}`,
+    s.frameAgeS !== null && !(s.frameAgeS <= QUALITY.staleS)
+      ? `fps: reported ${f1(s.reportedFps)} | no frames${Number.isFinite(s.frameAgeS) ? ` for ${s.frameAgeS.toFixed(1)} s` : " yet"}`
+      : `fps: reported ${f1(s.reportedFps)} | camera ${f1(s.cameraFps)}${s.cameraFromCallbacks ? " (callbacks)" : ""} | inference ${f1(s.inferenceFps)}`,
     `luma: ${s.luma === null ? "-" : s.luma.toFixed(0)}`,
     handLine("left:", s.left),
     handLine("right:", s.right),

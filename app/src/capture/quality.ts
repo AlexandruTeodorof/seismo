@@ -2,6 +2,7 @@
 
 export const QUALITY = {
   windowS: 2,
+  staleS: 1, // newest frame older than this: "no_frames"
   warnFps: 25,
   minFps: 20,
   maxMissing: 0.1,
@@ -9,7 +10,7 @@ export const QUALITY = {
   minLuma: 70,
 } as const; // advisory, adjustable
 
-export type QualityIssue = "no_hand" | "low_fps" | "very_low_fps" | "missing" | "hand_small" | "dark";
+export type QualityIssue = "no_frames" | "no_hand" | "low_fps" | "very_low_fps" | "missing" | "hand_small" | "dark";
 
 export interface QualitySample {
   tS: number;
@@ -32,10 +33,18 @@ function median(values: number[]): number {
   return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
 }
 
-export function assessQuality(samples: QualitySample[], luma: number | null): Quality {
+/**
+ * Quality over the QUALITY.windowS seconds before nowS (same time base as the samples' tS).
+ * With no sample in the last QUALITY.staleS seconds, frames have stopped: bad with "no_frames"
+ * rather than the last good values.
+ */
+export function assessQuality(samples: QualitySample[], luma: number | null, nowS: number): Quality {
   let latest = -Infinity;
   for (const s of samples) if (s.tS > latest) latest = s.tS;
-  const win = samples.filter((s) => s.tS >= latest - QUALITY.windowS);
+  if (!(nowS - latest <= QUALITY.staleS)) {
+    return { level: "bad", issues: ["no_frames"], effectiveFps: 0, detectedFraction: 0, handFrac: null, luma };
+  }
+  const win = samples.filter((s) => s.tS >= nowS - QUALITY.windowS && s.tS <= nowS);
   const det = win.filter((s) => s.detected);
 
   const detectedFraction = win.length > 0 ? det.length / win.length : 0;
@@ -80,19 +89,27 @@ export function meanLuma(rgba: Uint8ClampedArray): number {
   return sum / n;
 }
 
-/** Events per second over the last 2 s: (ticks - 1) / span of those ticks; 0 with fewer than 2. */
+/**
+ * Events per second over the 2 s before nowS: (ticks - 1) / span of those ticks; 0 with fewer than 2.
+ * nowS uses the ticks' time base, so the rate decays to 0 when ticks stop.
+ */
 export class RateMeter {
   private ticks: number[] = [];
 
   tick(tS: number): void {
     this.ticks.push(tS);
-    const cutoff = tS - 2;
+    this.evict(tS);
+  }
+
+  private evict(nowS: number): void {
+    const cutoff = nowS - 2;
     let drop = 0;
     while (drop < this.ticks.length && this.ticks[drop]! < cutoff) drop++;
     if (drop > 0) this.ticks.splice(0, drop);
   }
 
-  rate(): number {
+  rate(nowS: number): number {
+    this.evict(nowS);
     const n = this.ticks.length;
     if (n < 2) return 0;
     const span = this.ticks[n - 1]! - this.ticks[0]!;
@@ -101,7 +118,7 @@ export class RateMeter {
 }
 
 /**
- * Frames per second from a running frame counter (e.g. rVFC presentedFrames) over the last 2 s:
+ * Frames per second from a running frame counter (e.g. rVFC presentedFrames) over the 2 s before nowS:
  * Δcount / Δtime. Counts frames the source presented even when callbacks were skipped,
  * so it measures the camera independently of inference. Restarts if the counter goes back.
  */
@@ -112,13 +129,19 @@ export class FrameCountMeter {
     const last = this.samples[this.samples.length - 1];
     if (last && count < last.count) this.samples = [];
     this.samples.push({ tS, count });
-    const cutoff = tS - 2;
+    this.evict(tS);
+  }
+
+  private evict(nowS: number): void {
+    const cutoff = nowS - 2;
     let drop = 0;
     while (drop < this.samples.length && this.samples[drop]!.tS < cutoff) drop++;
     if (drop > 0) this.samples.splice(0, drop);
   }
 
-  rate(): number {
+  /** nowS uses the ticks' time base, so the rate decays to 0 when ticks stop. */
+  rate(nowS: number): number {
+    this.evict(nowS);
     const n = this.samples.length;
     if (n < 2) return 0;
     const a = this.samples[0]!;
