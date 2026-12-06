@@ -4,11 +4,13 @@ Guidance for Claude Code (claude.ai/code) in this repository.
 
 ## What the app is
 
-A personal, local-first PWA (TypeScript) that measures finger tremor from the camera (MediaPipe Hand Landmarker) and produces objective metrics a patient brings to their neurologist. Clinical context: right-hand distal dystonic tremor affecting fingers III-V; finger II is the control, the left hand is the asymmetry control.
+**Seismo**: a personal, local-first PWA (TypeScript) that measures finger tremor from the camera (MediaPipe Hand Landmarker) and produces objective metrics a patient brings to their neurologist. Clinical context: right-hand distal dystonic tremor affecting fingers III-V; finger II is the control, the left hand is the asymmetry control.
 
 ## Source of truth
 
-`docs/superpowers/specs/2026-12-05-tremor-tracker-design.md` is the current design. The original spec `Specificație aplicație de măsurare a tremorului.md` (Romanian) is superseded wherever they differ. Stage list is design section 11; stage plans and review notes live in `.superpowers/sdd/`.
+`docs/superpowers/specs/2026-12-05-tremor-tracker-design.md` is the current design. The original spec `Specificație aplicație de măsurare a tremorului.md` (Romanian) is superseded wherever they differ. Stage list is design section 11. Stage plans live in `docs/superpowers/plans/`; each finished stage's decisions and open issues go in `docs/stageN-notes.md` (Stage 1: `docs/stage1-notes.md`). `.superpowers/sdd/` is gitignored scratch for builds in progress.
+
+Public repo: https://github.com/AlexandruTeodorof/seismo (`origin`). Never push without the founder asking.
 
 ## Hard product rules
 

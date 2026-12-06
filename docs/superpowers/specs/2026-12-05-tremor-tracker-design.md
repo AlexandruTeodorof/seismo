@@ -1,4 +1,4 @@
-# Tremor tracker: design
+# Seismo (tremor tracker): design
 
 Date: 2026-12-05
 Status: approved by the founder 2026-12-05 (with camera-distance and comparison additions)
