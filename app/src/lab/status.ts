@@ -41,6 +41,7 @@ export interface StatusSnapshot {
   fellBack: boolean;
   reportedFps: number | null;
   cameraFps: number;
+  cameraFromCallbacks: boolean; // true when the browser gives no presentedFrames
   inferenceFps: number;
   luma: number | null;
   left: Quality;
@@ -60,7 +61,7 @@ export function formatStatus(s: StatusSnapshot): string {
   return [
     `source: ${s.source}   video: ${s.videoW}x${s.videoH}`,
     `delegate: ${s.delegate}   clock: ${s.clock}   fellBack: ${s.fellBack ? "yes" : "no"}`,
-    `fps: reported ${f1(s.reportedFps)} | camera ${f1(s.cameraFps)} | inference ${f1(s.inferenceFps)}`,
+    `fps: reported ${f1(s.reportedFps)} | camera ${f1(s.cameraFps)}${s.cameraFromCallbacks ? " (callbacks)" : ""} | inference ${f1(s.inferenceFps)}`,
     `luma: ${s.luma === null ? "-" : s.luma.toFixed(0)}`,
     handLine("left:", s.left),
     handLine("right:", s.right),

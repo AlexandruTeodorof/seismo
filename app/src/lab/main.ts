@@ -6,7 +6,7 @@ import { createLandmarker, type Landmarker } from "../capture/landmarker";
 import { startFrameLoop } from "../capture/loop";
 import { drawOverlay } from "../capture/overlay";
 import { createPipeline } from "../capture/pipeline";
-import { meanLuma, RateMeter } from "../capture/quality";
+import { FrameCountMeter, meanLuma, RateMeter } from "../capture/quality";
 import type { Session, SessionMeta } from "../capture/session";
 import { speak, unlockSpeech } from "../capture/speech";
 import type { CapturedFrame, FrameMeta, RawHand } from "../capture/types";
@@ -45,7 +45,9 @@ let objectUrl: string | null = null;
 let source: SessionMeta["source"] = "camera";
 let facingMode: string | null = null;
 let reportedFps: number | null = null;
-let cameraMeter = new RateMeter();
+let callbackMeter = new RateMeter(); // loop callbacks: equals inference rate when inference is the bottleneck
+let presentedMeter = new FrameCountMeter(); // rVFC presentedFrames: the camera's own rate
+let hasPresented = false;
 let inferMeter = new RateMeter();
 let clock = new FrameClock(); // mirrors the pipeline's clock (same frames, same resets) for status and meta
 let dims: { w: number; h: number } | null = null;
@@ -69,6 +71,11 @@ const pipeline = createPipeline({
   onResize: handleResize,
 });
 
+/** Camera fps from presented frames; falls back to the callback rate where presentedFrames is unavailable. */
+function cameraFps(): { fps: number; fromCallbacks: boolean } {
+  return hasPresented ? { fps: presentedMeter.rate(), fromCallbacks: false } : { fps: callbackMeter.rate(), fromCallbacks: true };
+}
+
 function resetTracking(): void {
   pipeline.reset();
   clock = new FrameClock();
@@ -76,7 +83,9 @@ function resetTracking(): void {
 }
 
 function onVideoFrame(m: FrameMeta): void {
-  cameraMeter.tick(m.now / 1000);
+  callbackMeter.tick(m.now / 1000);
+  hasPresented = m.presentedFrames !== undefined;
+  if (m.presentedFrames !== undefined) presentedMeter.tick(m.now / 1000, m.presentedFrames);
   dims = { w: m.width, h: m.height };
   clock.next(m); // before the pipeline so meta written from onFrame sees this frame
   pipeline.onVideoFrame(m);
@@ -131,7 +140,7 @@ const step = new StepRunner({
     plannedDurationS: durationS,
   }),
   endPatch: () => ({
-    measuredCameraFps: round1(cameraMeter.rate()),
+    measuredCameraFps: round1(cameraFps().fps),
     inferenceFps: round1(inferMeter.rate()),
     clock: clock.source,
   }),
@@ -194,7 +203,9 @@ function stopSource(): void {
   landmarker?.close();
   landmarker = null;
   resetTracking();
-  cameraMeter = new RateMeter();
+  callbackMeter = new RateMeter();
+  presentedMeter = new FrameCountMeter();
+  hasPresented = false;
   inferMeter = new RateMeter();
   dims = null;
   lastHands = [];
@@ -205,7 +216,10 @@ async function startTracking(): Promise<void> {
   try {
     landmarker = await createLandmarker(); // fresh per source so its timestamps start clean
   } catch (e) {
-    setMessage(`Could not load the hand model: ${e instanceof Error ? e.message : String(e)}`);
+    const why = e instanceof Error ? e.message : e instanceof Event ? `a file failed to load (${e.type})` : String(e);
+    const msg = `Could not load the hand model: ${why}`;
+    stopSource(); // don't leave the camera running without a loop
+    setMessage(msg);
     return;
   }
   stopLoop = startFrameLoop(video, onVideoFrame);
@@ -259,7 +273,9 @@ fileInput.addEventListener("change", () => {
     try {
       await video.play();
     } catch (e) {
-      setMessage(`Could not play the video: ${e instanceof Error ? e.message : String(e)}`);
+      const msg = `Could not play the video: ${e instanceof Error ? e.message : String(e)}`;
+      stopSource();
+      setMessage(msg);
       return;
     }
     await startTracking();
@@ -313,7 +329,8 @@ setInterval(() => {
     clock: clock.source,
     fellBack: clock.fellBack,
     reportedFps,
-    cameraFps: cameraMeter.rate(),
+    cameraFps: cameraFps().fps,
+    cameraFromCallbacks: cameraFps().fromCallbacks,
     inferenceFps: inferMeter.rate(),
     luma,
     left: quality.assess("left", luma),

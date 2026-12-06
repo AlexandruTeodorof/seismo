@@ -25,7 +25,7 @@ export function startFrameLoop(video: HTMLVideoElement, onFrame: (m: FrameMeta) 
     const cb: VideoFrameRequestCallback = (now, meta) => {
       if (stopped) return;
       handle = video.requestVideoFrameCallback(cb);
-      safe({ now, mediaTime: meta.mediaTime, width: meta.width, height: meta.height });
+      safe({ now, mediaTime: meta.mediaTime, presentedFrames: meta.presentedFrames, width: meta.width, height: meta.height });
     };
     handle = video.requestVideoFrameCallback(cb);
     return () => {

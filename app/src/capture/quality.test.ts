@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { QUALITY, RateMeter, assessQuality, meanLuma, type QualitySample } from "./quality";
+import { FrameCountMeter, QUALITY, RateMeter, assessQuality, meanLuma, type QualitySample } from "./quality";
 
 function stream(fps: number, seconds: number, opts: { handFrac?: number; every?: number } = {}): QualitySample[] {
   const n = Math.round(fps * seconds) + 1;
@@ -103,5 +103,36 @@ describe("RateMeter", () => {
     const m = new RateMeter();
     m.tick(1);
     expect(m.rate()).toBe(0);
+  });
+});
+
+describe("FrameCountMeter", () => {
+  it("measures presented frames per second even when callbacks are sparse", () => {
+    const m = new FrameCountMeter();
+    // callbacks every 250 ms while the camera presents 30 frames/s
+    for (let i = 0; i <= 16; i++) m.tick(i * 0.25, 100 + i * 7.5);
+    expect(m.rate()).toBeCloseTo(30, 5);
+  });
+  it("uses only the last 2 s", () => {
+    const m = new FrameCountMeter();
+    for (let i = 0; i <= 10; i++) m.tick(i * 0.25, i * 15); // 60 fps for 2.5 s
+    for (let i = 11; i <= 30; i++) m.tick(i * 0.25, 150 + (i - 10) * 5); // then 20 fps
+    expect(m.rate()).toBeCloseTo(20, 5);
+  });
+  it("is 0 with fewer than 2 ticks or no elapsed time", () => {
+    const m = new FrameCountMeter();
+    expect(m.rate()).toBe(0);
+    m.tick(1, 10);
+    expect(m.rate()).toBe(0);
+    m.tick(1, 12);
+    expect(m.rate()).toBe(0);
+  });
+  it("restarts when the frame counter goes backwards (new source)", () => {
+    const m = new FrameCountMeter();
+    m.tick(0, 500);
+    m.tick(1, 530);
+    m.tick(1.5, 3);
+    m.tick(2.5, 33);
+    expect(m.rate()).toBeCloseTo(30, 5);
   });
 });

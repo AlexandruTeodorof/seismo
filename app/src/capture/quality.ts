@@ -99,3 +99,31 @@ export class RateMeter {
     return span > 0 ? (n - 1) / span : 0;
   }
 }
+
+/**
+ * Frames per second from a running frame counter (e.g. rVFC presentedFrames) over the last 2 s:
+ * Δcount / Δtime. Counts frames the source presented even when callbacks were skipped,
+ * so it measures the camera independently of inference. Restarts if the counter goes back.
+ */
+export class FrameCountMeter {
+  private samples: { tS: number; count: number }[] = [];
+
+  tick(tS: number, count: number): void {
+    const last = this.samples[this.samples.length - 1];
+    if (last && count < last.count) this.samples = [];
+    this.samples.push({ tS, count });
+    const cutoff = tS - 2;
+    let drop = 0;
+    while (drop < this.samples.length && this.samples[drop]!.tS < cutoff) drop++;
+    if (drop > 0) this.samples.splice(0, drop);
+  }
+
+  rate(): number {
+    const n = this.samples.length;
+    if (n < 2) return 0;
+    const a = this.samples[0]!;
+    const b = this.samples[n - 1]!;
+    const span = b.tS - a.tS;
+    return span > 0 ? (b.count - a.count) / span : 0;
+  }
+}

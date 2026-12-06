@@ -14,7 +14,7 @@ function rvfcVideo() {
   } as unknown as HTMLVideoElement;
   const fire = (t: number) => {
     const cb = pending.shift();
-    cb?.(t, { mediaTime: t / 1000, width: 640, height: 480 } as VideoFrameCallbackMetadata);
+    cb?.(t, { mediaTime: t / 1000, width: 640, height: 480, presentedFrames: t / 10 } as VideoFrameCallbackMetadata);
   };
   return { video, pending, fire };
 }
@@ -34,6 +34,15 @@ describe("startFrameLoop", () => {
     expect(calls).toBe(3);
     expect(pending.length).toBe(1);
     expect(err).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes presentedFrames through from rVFC metadata", () => {
+    const { video, fire } = rvfcVideo();
+    const seen: (number | undefined)[] = [];
+    startFrameLoop(video, (m) => seen.push(m.presentedFrames));
+    fire(10);
+    fire(40);
+    expect(seen).toEqual([1, 4]);
   });
 
   it("does not re-register after stop is called inside onFrame (rVFC)", () => {

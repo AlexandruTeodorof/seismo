@@ -4,6 +4,7 @@ export type ClockSource = "mediaTime" | "now";
 export interface FrameMeta {
   now: number; // ms, requestVideoFrameCallback `now` or performance.now()
   mediaTime?: number; // s
+  presentedFrames?: number; // rVFC running count of frames presented (absent on the rAF path)
   width: number;
   height: number;
 }
