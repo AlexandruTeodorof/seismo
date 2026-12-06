@@ -15,7 +15,8 @@ Public repo: https://github.com/AlexandruTeodorof/seismo (`origin`). Never push 
 ## Hard product rules
 
 - Not a medical device: show measurements and trends only, never diagnosis labels. Interpretation thresholds are advisory and adjustable.
-- Data never leaves the device: no account, no server, no telemetry. Export is manual.
+- Data never leaves the device: no account, no server, no database, no telemetry, permanently (founder decision 2026-12-06, design §9b; Supabase/accounts/clinician roles were considered and rejected). Storage is IndexedDB; the neurologist gets a user-made export. No third-party scripts or CDNs at runtime.
+- Hosting: static build on Vercel (Root Directory `app`), with a strict CSP in `app/vercel.json`. Never enable Vercel Analytics or Speed Insights.
 - No real recordings in git (`.gitignore`); fixtures are synthetic only.
 - Gaps are flagged, never invented. More than 10% of expected frames missing (expected = frames plus those missing inside clear gaps longer than 2.5x the median interval; steady frame skipping is judged by the effective rate instead), or an effective rate of detected frames below 20 fps, makes a step invalid.
 - Every result carries `ALGORITHM_VERSION` so stored data can be recomputed.

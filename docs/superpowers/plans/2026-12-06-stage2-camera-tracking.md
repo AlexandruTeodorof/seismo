@@ -6,7 +6,7 @@
 
 **Architecture:** Browser glue (camera, MediaPipe, video-frame loop, canvas drawing) stays thin. All decisions live in pure, unit-tested modules in `app/src/capture/`: frame clock, hand labelling and square units, the per-frame pipeline, the recorder and file format, quality assessment, and the cue schedule. The lab page (`app/index.html` + `app/src/lab/main.ts`) is plain TypeScript and DOM, with no UI framework; Stage 3 chooses the framework when it builds the real screens. MediaPipe runs on the main thread, driven by `requestVideoFrameCallback`; `analyzeHand` runs in a module Web Worker.
 
-**Tech Stack:** Vite 8, TypeScript (strict), Vitest, `@mediapipe/tasks-vision` (HandLandmarker, VIDEO mode). The Web Speech API for cues and the Screen Wake Lock API, both optional.
+**Tech Stack:** Vite 8, Vercel (static hosting, design §9b), TypeScript (strict), Vitest, `@mediapipe/tasks-vision` (HandLandmarker, VIDEO mode). The Web Speech API for cues and the Screen Wake Lock API, both optional.
 
 **Spec:** `docs/superpowers/specs/2026-12-05-tremor-tracker-design.md` (§6.2 setup rules, §8, §9, §9a devices, §10, §11 stage 2, §11b camera choice). Stage 1 contract: `app/src/dsp/landmarks.ts` (`LandmarkFrame`), `app/src/dsp/analyze.ts` (`analyzeHand`). Carried-over issues: `docs/stage1-notes.md`.
 
@@ -320,11 +320,19 @@ The page, top to bottom:
 - [ ] **Step 4: Run** `npm test && npm run typecheck && npm run build`. Expected: green.
 - [ ] **Step 5: Commit:** `feat(lab): capture lab page`.
 
-### Task 9: Device measurements and docs (with the founder)
+### Task 9: Vercel hosting, device measurements and docs (with the founder)
 
-**Files:** Create `docs/stage2-notes.md`. Modify `CLAUDE.md` and `README.md`.
+**Files:** Create `app/vercel.json` and `docs/stage2-notes.md`. Modify `CLAUDE.md` and `README.md`.
 
-- [ ] **Step 1: Create the `stage2-notes.md` table.** Columns: device, browser, reported fps, measured camera fps, inference fps, delegate, clock source, fellBack, video size, and whether the left/right labels were correct. Add one row per device and browser: PC Chrome, PC Firefox, iPhone 17 Safari and iPhone 17 Brave. Use the `dev:lan` HTTPS URL, or a hosted build if the founder chooses one.
+- [ ] **Step 0a: Create `app/vercel.json`** (design §9b). It sets `"framework": "vite"`, `"buildCommand": "npm run build"` and `"outputDirectory": "dist"`, and applies these headers to `/(.*)`:
+  - `Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'`
+  - `Permissions-Policy: camera=(self), microphone=(), geolocation=()`
+  - `Referrer-Policy: no-referrer`
+  - `X-Content-Type-Options: nosniff`
+
+  Check the policy with `npm run build && npx vite preview` and the same headers. If MediaPipe needs more, loosen only the directive the browser console names, and record why in `stage2-notes.md`.
+- [ ] **Step 0b: Deploy.** The founder imports the GitHub repo in Vercel with Root Directory `app` and no Analytics or Speed Insights. Every push to `main` deploys production, and every other branch gets a preview URL. Confirm the deployed page opens the camera on the iPhone over HTTPS, and that the response headers include the CSP.
+- [ ] **Step 1: Create the `stage2-notes.md` table.** Columns: device, browser, reported fps, measured camera fps, inference fps, delegate, clock source, fellBack, video size, and whether the left/right labels were correct. Add one row per device and browser: PC Chrome, PC Firefox, iPhone 17 Safari and iPhone 17 Brave. Use the Vercel URL (`dev:lan` stays for quick LAN tests).
 - [ ] **Step 2: Founder runs.**
   - For each row: start the camera, raise only the right hand, then only the left, and check the labels.
   - Record a 30 s outstretched-hands step in mirror mode and one in outline mode, and note any felt difference.

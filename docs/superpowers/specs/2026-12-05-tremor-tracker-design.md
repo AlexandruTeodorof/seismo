@@ -157,6 +157,19 @@ No browser is required. The app must work on every current mainstream browser: o
 
 The founder's main device, and the first performance and test target for each stage, is an **iPhone 17**. On iPhone every browser (Safari, Brave) uses Apple's WebKit engine, so Safari's limits apply to all of them: motion-sensor permission on a tap, no folder access, MediaPipe GPU support and camera frame rate to be verified at stage 2. If live landmark inference on the iPhone stays under 25 Hz, the step is captured to memory and analysed right after it ends (invisible to the user; no file handling). Each stage's real-recording demo runs on the iPhone and on one PC browser.
 
+## 9b. Storage, security and hosting (founder decision, 2026-12-06)
+
+- **Local only, permanently.** No accounts, no server database and no clinician access, now or planned. The founder considered Supabase (auth, profiles, neurologist roles) and chose against it. The user gives the neurologist a PDF report or an export file themselves.
+- **Storage:** IndexedDB (via Dexie) in the browser, scoped to the app's origin. It holds scans, raw landmarks, metrics, self-ratings, tags, notes and events. Comparisons and trends across days run on this local data, offline.
+- **What protects the data:** the browser's same-origin isolation (no other site or app can read it), and the device's own encryption (iPhone data protection; disk encryption on PCs where the user has enabled it). There is no app-level encryption: anyone using the unlocked device and browser profile can read it, and a forgotten passphrase would otherwise mean lost data.
+- **Keeping the app's own code honest:** no third-party scripts, fonts or CDNs at runtime (MediaPipe wasm and model are served from the app's origin); no analytics or telemetry (including Vercel Analytics and Speed Insights); a strict Content-Security-Policy and related security headers on the host.
+- **The main risk is loss, not theft.** Mitigations:
+  - Ask for persistent storage (`navigator.storage.persist()`).
+  - Guide iPhone users to "Add to Home Screen": Safari erases site data after 7 days without a visit, but not for Home Screen apps.
+  - Backup export with periodic reminders (§7.4).
+  - Explain that each browser keeps its own copy (Safari and Brave on one iPhone do not share data). The backup file is the way to move or merge data (§11a).
+- **Hosting:** the static build is served by Vercel over HTTPS (needed for the camera). Vercel serves files only and never receives scan data; like any web host it sees ordinary request logs (IP address, time, URL). Vercel's free Hobby plan covers personal, non-commercial use; a commercial launch needs a paid plan.
+
 ## 10. Validation (before trusting the numbers)
 
 - Synthetic signals with known frequency, amplitude, variability and injected jerks (Vitest; frequency within ±0.1 Hz).
