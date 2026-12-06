@@ -1,8 +1,11 @@
 import { FilesetResolver, HandLandmarker } from "@mediapipe/tasks-vision";
+import { DetectClock } from "./detectClock";
 import type { MpHand } from "./types";
 
 export interface Landmarker {
   delegate: "GPU" | "CPU";
+  /** Why the GPU delegate could not be created (then delegate is "CPU"), else null. */
+  gpuError: string | null;
   detect(source: HTMLVideoElement, tS: number): MpHand[];
   close(): void;
 }
@@ -17,21 +20,23 @@ export async function createLandmarker(): Promise<Landmarker> {
       numHands: 2,
     });
   let delegate: "GPU" | "CPU" = "GPU";
+  let gpuError: string | null = null;
   let hl: HandLandmarker;
   try {
     hl = await make("GPU");
-  } catch {
+  } catch (e) {
+    gpuError = e instanceof Error ? e.message : String(e);
+    console.warn("hand landmarker: GPU delegate failed, using CPU", e);
     delegate = "CPU";
     hl = await make("CPU");
   }
-  let lastMs = -1;
+  const clock = new DetectClock();
   return {
     delegate,
+    gpuError,
     detect(source, tS) {
       if (!source.videoWidth) return [];
-      const ms = Math.max(Math.round(tS * 1000), lastMs + 1);
-      lastMs = ms;
-      const result = hl.detectForVideo(source, ms);
+      const result = hl.detectForVideo(source, clock.ms(tS));
       const sides = result.handedness ?? result.handednesses ?? [];
       const hands: MpHand[] = [];
       result.landmarks.forEach((lm, i) => {

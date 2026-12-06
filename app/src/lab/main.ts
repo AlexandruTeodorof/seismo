@@ -52,6 +52,7 @@ let inferMeter = new RateMeter();
 let clock = new FrameClock(); // mirrors the pipeline's clock (same frames, same resets) for status and meta
 let dims: { w: number; h: number } | null = null;
 let lastVideoFrameS: number | null = null; // performance.now() s of the newest video frame
+let recordedDims: { w: number; h: number } | null = null; // size of the step's first recorded frame
 let luma: number | null = null;
 let lastHands: RawHand[] = [];
 const quality = new HandQualityBuffers();
@@ -99,6 +100,7 @@ function onVideoFrame(m: FrameMeta): void {
 function handleFrame(f: CapturedFrame): void {
   lastHands = f.hands;
   if (dims) quality.push(f, dims.w / dims.h, nowS());
+  if (step.recording && !recordedDims && dims) recordedDims = { ...dims }; // a later change aborts "resized"
   step.onFrame(f);
   draw();
 }
@@ -124,7 +126,10 @@ const step = new StepRunner({
     cueEl.textContent = text;
     speak(text, lang); // false only means "no voice this time"; the text is always shown
   },
-  begin: resetTracking,
+  begin() {
+    resetTracking();
+    recordedDims = null;
+  },
   meta: (durationS) => ({
     format: "seismo-landmarks",
     formatVersion: 1,
@@ -145,6 +150,7 @@ const step = new StepRunner({
     plannedDurationS: durationS,
   }),
   endPatch: () => ({
+    ...(recordedDims ? { imageWidth: recordedDims.w, imageHeight: recordedDims.h } : {}),
     measuredCameraFps: round1(cameraFps().fps),
     inferenceFps: round1(inferMeter.rate(nowS())),
     clock: clock.source,
@@ -355,7 +361,7 @@ setInterval(() => {
     source: stopLoop ? `${source}${facingMode ? ` (facing ${facingMode})` : ""}` : "none",
     videoW: dims?.w ?? video.videoWidth,
     videoH: dims?.h ?? video.videoHeight,
-    delegate: landmarker?.delegate ?? "-",
+    delegate: landmarker ? landmarker.delegate + (landmarker.gpuError ? ` (GPU failed: ${landmarker.gpuError})` : "") : "-",
     clock: clock.source,
     fellBack: clock.fellBack,
     reportedFps,
