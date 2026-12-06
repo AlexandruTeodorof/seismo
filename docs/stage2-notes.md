@@ -36,3 +36,29 @@ On each device and browser (iPhone: use the Vercel URL over HTTPS):
 - Clock source per browser: _to be filled in after device runs_.
 - Delegate per browser: _to be filled in after device runs_.
 - Threshold changes: _none yet_.
+
+## Rulings made during the build (Claude, on the founder's behalf; each is cheap to revisit)
+
+| Ruling | Cost if wrong |
+|---|---|
+| Build agents have no camera, so the lab page was checked in headless Chromium with a fake camera. Real-hand checks (labels, results table, real fps) moved to the founder's device runs. | Label or UX bugs surface at the device run instead of during the build. |
+| The Vercel import and the device runs are done by the founder. | None. |
+| Commits written by Sonnet carry a "Claude Sonnet 5.5" co-author line (accurate attribution). | Cosmetic. |
+| Task 4's tests were accepted without a recorded failing-first run; the reviewer confirmed they test real behaviour. | A weak test could slip through. |
+| The page fixes the frame loop dying on an error and uses a fresh landmarker per source switch. | Small extra diff. |
+| Camera fps is measured from the frames the camera presents (rVFC `presentedFrames`), separately from the tracking rate, overriding the plan's literal wording. A browser without that count falls back to the callback rate, labelled "(callbacks)". | Small extra field. |
+| Same-label hand dedupe (two hands both labelled "Left") was left as planned. The lower-scoring hand's raw data is dropped. | Stage 2 lab exports lose the second hand on those frames; must be fixed before Stage 3 stores data. |
+| The final fix wave also took the cheap fixes that matter for the device run: landmarker timestamps, first-frame size, wake lock from Start camera, the GPU failure reason, on-page errors, L/R overlay labels, and a purity guard for capture. | Slightly larger fix wave. |
+| The recording "aborted" reasons gained "stalled" without a file-format version bump. | None until data is stored. |
+| MediaPipe's usage logging is stripped at build time, and the dev server also sends the CSP. | A MediaPipe upgrade fails the build until the patch is updated (intended). |
+
+## Carried to Stage 3 (fix before scans are stored)
+
+1. **Same-label dedupe drops raw data.** Store every detected hand with its MediaPipe label and assign labels at analysis time, or check spatial continuity (nearest wrist; mark a frame missing on a jump larger than about one hand size). Do this before IndexedDB storage fixes the format.
+2. **Stored rates.** Store step-average camera and inference rates and the clock `fellBack` flag in the meta. Today the meta holds the last-2-s rates at the end of the step.
+3. **Repeated frames in the rAF fallback.** On live streams, detect new frames with `getVideoPlaybackQuality().totalVideoFrames`. This only matters for browsers without rVFC.
+4. **Harden `parseSession`** (xy length, labels, image size finite and positive, `aborted` present) before any import or backup.
+5. **Portrait-aspect test** for `analyzeSession`.
+6. **Wake lock not released** when opening the camera fails.
+7. **Small message issues on camera loss.** A mute followed by an "ended" event overwrites the abort explanation, and an unmute clears it.
+8. **Deferred minor test gaps** (boundary values, StepRunner edge cases, loop/openCamera fakes) and the `fetch-mediapipe` robustness items (hash before write, download timeout).
