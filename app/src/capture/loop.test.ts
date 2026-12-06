@@ -36,6 +36,25 @@ describe("startFrameLoop", () => {
     expect(err).toHaveBeenCalledTimes(1);
   });
 
+  it("reports each distinct onFrame error once to onError", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { video, fire } = rvfcVideo();
+    const seen: string[] = [];
+    let n = 0;
+    startFrameLoop(
+      video,
+      () => {
+        throw new Error(n++ < 2 ? "boom" : "bang");
+      },
+      (e) => seen.push(e instanceof Error ? e.message : String(e)),
+    );
+    fire(10);
+    fire(20);
+    fire(30);
+    fire(40);
+    expect(seen).toEqual(["boom", "bang"]);
+  });
+
   it("passes presentedFrames through from rVFC metadata", () => {
     const { video, fire } = rvfcVideo();
     const seen: (number | undefined)[] = [];

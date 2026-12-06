@@ -3,9 +3,14 @@ import type { FrameMeta } from "./types";
 /**
  * Calls onFrame once per new video frame until the returned stop function is called.
  * The next callback is registered before onFrame runs, so an exception in onFrame
- * never kills the loop; each distinct error message is logged once.
+ * never kills the loop; each distinct error message is logged once and passed to onError
+ * (so the page can show it where there is no console, e.g. on an iPhone).
  */
-export function startFrameLoop(video: HTMLVideoElement, onFrame: (m: FrameMeta) => void): () => void {
+export function startFrameLoop(
+  video: HTMLVideoElement,
+  onFrame: (m: FrameMeta) => void,
+  onError?: (e: unknown) => void,
+): () => void {
   let stopped = false;
   let handle = 0;
   const logged = new Set<string>();
@@ -17,6 +22,7 @@ export function startFrameLoop(video: HTMLVideoElement, onFrame: (m: FrameMeta) 
       if (!logged.has(msg)) {
         logged.add(msg);
         console.error("frame loop: onFrame threw", e);
+        onError?.(e);
       }
     }
   };

@@ -197,8 +197,46 @@ function warmVoices(): void {
   }
 }
 
+// ---- screen wake lock: held while a source is active (progressive enhancement) ----
+let wantWake = false;
+let wake: WakeLockSentinel | null = null;
+let wakePending = false;
+
+function requestWake(): void {
+  if (!wantWake || wake || wakePending || document.visibilityState !== "visible" || !navigator.wakeLock) return;
+  wakePending = true;
+  navigator.wakeLock
+    .request("screen")
+    .then((lock) => {
+      if (!wantWake) {
+        lock.release().catch(() => {});
+        return;
+      }
+      wake = lock;
+      // the browser releases it when the page is hidden; visibilitychange re-requests it
+      lock.addEventListener("release", () => {
+        if (wake === lock) wake = null;
+      });
+    })
+    .catch(() => {})
+    .finally(() => (wakePending = false));
+}
+
+function holdWake(): void {
+  wantWake = true;
+  requestWake();
+}
+
+function releaseWake(): void {
+  wantWake = false;
+  const w = wake;
+  wake = null;
+  w?.release().catch(() => {});
+}
+
 function stopSource(): void {
   step.stop("stopped_early");
+  releaseWake();
   stopLoop?.();
   stopLoop = null;
   stream?.getTracks().forEach((t) => t.stop());
@@ -257,7 +295,12 @@ async function startTracking(): Promise<void> {
     setMessage(msg);
     return;
   }
-  stopLoop = startFrameLoop(video, onVideoFrame);
+  let frameErrorShown = false;
+  stopLoop = startFrameLoop(video, onVideoFrame, (e) => {
+    if (frameErrorShown) return; // the first one is enough; the console has the rest
+    frameErrorShown = true;
+    setMessage(`Frame processing failed: ${e instanceof Error ? e.message : String(e)}`);
+  });
   updateButtons();
 }
 
@@ -280,6 +323,7 @@ btnCamera.addEventListener("click", () => {
   void withBusy(async () => {
     stopSource();
     setMessage("");
+    holdWake(); // inside the tap; released by stopSource if the camera fails
     try {
       const cam = await openCamera(video);
       stream = cam.stream;
@@ -301,6 +345,7 @@ fileInput.addEventListener("change", () => {
   void withBusy(async () => {
     stopSource();
     setMessage("");
+    holdWake();
     objectUrl = URL.createObjectURL(file);
     video.src = objectUrl;
     source = "file";
@@ -342,6 +387,7 @@ btnExport.addEventListener("click", () => {
 selView.addEventListener("change", draw);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") step.stop("hidden");
+  else requestWake();
 });
 
 // ---- live status, every 500 ms ----

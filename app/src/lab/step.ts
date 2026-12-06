@@ -36,7 +36,6 @@ export class StepRunner {
     countdown: string | null;
     recorder: Recorder | null;
     timer: ReturnType<typeof setInterval>;
-    wake: WakeLockSentinel | null;
     lastFrameAt: number; // performance.now() ms of the last recorded frame
     lastTS: number; // tS of the last recorded frame (-Infinity before the first)
   } | null = null;
@@ -67,7 +66,6 @@ export class StepRunner {
       countdown: null,
       recorder: null,
       timer: setInterval(() => this.tick(), 50),
-      wake: null,
       lastFrameAt: 0,
       lastTS: -Infinity,
     };
@@ -122,13 +120,6 @@ export class StepRunner {
     s.countdown = null;
     this.hooks.begin();
     s.recorder = new Recorder(this.hooks.meta(s.durationS));
-    navigator.wakeLock
-      ?.request("screen")
-      .then((lock) => {
-        if (this.s === s) s.wake = lock;
-        else lock.release().catch(() => {});
-      })
-      .catch(() => {});
   }
 
   private end(reason: EndReason): void {
@@ -136,7 +127,6 @@ export class StepRunner {
     if (!s) return;
     this.s = null;
     clearInterval(s.timer);
-    s.wake?.release().catch(() => {});
     if (!s.recorder) {
       this.hooks.end(null, "cancelled");
       return;
