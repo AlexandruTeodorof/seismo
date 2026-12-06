@@ -1,6 +1,6 @@
 # Stage 2 notes: camera tracking
 
-Hosting: Vercel (Root Directory `app`, no Analytics or Speed Insights). Headers and build settings are in `app/vercel.json`; `vite preview` serves the same headers (read from that file). Vercel URL: _to be filled in by the founder_. `npm run dev:lan` stays for quick LAN tests.
+Hosting: Vercel (Root Directory `app`, no Analytics or Speed Insights). Headers and build settings are in `app/vercel.json`; `vite` (dev) and `vite preview` serve the same headers (read from that file). Vercel URL: _to be filled in by the founder_. `npm run dev:lan` stays for quick LAN tests.
 
 ## Measurements
 
@@ -31,7 +31,8 @@ On each device and browser (iPhone: use the Vercel URL over HTTPS):
 
 ## Decisions
 
-- Hosting security headers (CSP, Permissions-Policy, Referrer-Policy, nosniff): the policy given in the design was checked with `npm run build && npx vite preview` and headless Chromium with a fake camera. No CSP violations appeared and nothing had to be loosened: the camera started, the landmarker initialised (GPU delegate, wasm served from `/mediapipe/`), the analysis worker loaded, and a 10 s recording completed and returned results. `style-src 'unsafe-inline'` is needed only for the lab page's inline `<style>`.
+- Hosting security headers (CSP, Permissions-Policy, Referrer-Policy, nosniff): the policy given in the design was checked with `npm run build && npx vite preview` and headless Chromium with a fake camera. Nothing had to be loosened: the camera started, the landmarker initialised (GPU delegate, wasm served from `/mediapipe/`), the analysis worker loaded, and a 10 s recording completed and returned results. `style-src 'unsafe-inline'` is needed only for the lab page's inline `<style>`. Correction: that first run was too short to see it, but a longer one showed a CSP violation: MediaPipe's own usage logging trying to reach `odml.pa.googleapis.com` (next item).
+- MediaPipe usage logging: tasks-vision ships a logger that POSTs usage data to `https://odml.pa.googleapis.com/v1/log` every 60 s, with no opt-out. It is removed at build time by `app/scripts/vite-no-mediapipe-telemetry.ts` (applied in build, dev and Vitest; tasks-vision is excluded from dependency pre-bundling so the patch applies in dev). The build fails if the logging call is not found exactly once, so a MediaPipe upgrade cannot quietly bring it back. The CSP's `connect-src 'self'` blocks it as a backstop. Checked with headless Chromium for 75 s with the camera running, on `vite preview` and `vite` dev: no request to any other origin and no CSP errors.
 - Clock source per browser: _to be filled in after device runs_.
 - Delegate per browser: _to be filled in after device runs_.
 - Threshold changes: _none yet_.
