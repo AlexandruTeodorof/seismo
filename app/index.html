@@ -10,8 +10,6 @@
       .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
       .stage { position: relative; width: 100%; max-width: 960px; aspect-ratio: 16 / 9; background: #000; }
       .stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); }
-      .stage #pose { inset: auto auto 8px 8px; width: 18%; height: auto; transform: none; border: 2px solid #fff; border-radius: 6px; }
-      .stage #pose[hidden] { display: none; }
       #cue { font-size: 28px; font-weight: bold; min-height: 1.4em; }
       #message { color: #a40000; min-height: 1.4em; }
       #status { font-family: ui-monospace, monospace; white-space: pre; background: #fff; padding: 6px; max-width: 960px; overflow-x: auto; }
@@ -41,7 +39,6 @@
     <div class="stage">
       <video id="video" playsinline muted></video>
       <canvas id="overlay"></canvas>
-      <canvas id="pose" width="160" height="200" hidden></canvas>
     </div>
     <h2>Live status</h2>
     <div id="status">idle</div>

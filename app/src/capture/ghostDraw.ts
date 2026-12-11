@@ -1,5 +1,5 @@
 // Draws the ghost hand (canvas only; the pose itself is in ghost.ts).
-import { ghostPoints, ownViewPoints } from "./ghost";
+import { ghostPoints } from "./ghost";
 import type { HandLabel } from "./types";
 
 type Pt = readonly [number, number];
@@ -44,7 +44,7 @@ export function drawGhost(ctx: CanvasRenderingContext2D, hand: HandLabel, matche
     const g = ghostPoints(hand, w / h);
     const pts: Pt[] = Array.from({ length: 21 }, (_, i) => [g[2 * i]! * w, g[2 * i + 1]! * h]);
     const size = Math.hypot(pts[9]![0] - pts[0]![0], pts[9]![1] - pts[0]![1]);
-    const make = (color: string) => silhouette(w, h, pts, [pts[0]![0], -size], size, color);
+    const make = (color: string) => silhouette(w, h, pts, [pts[0]![0], h + size], size, color);
     cached = { waiting: make(COLORS.waiting), matched: make(COLORS.matched) };
     cacheKey = key;
   }
@@ -52,19 +52,4 @@ export function drawGhost(ctx: CanvasRenderingContext2D, hand: HandLabel, matche
   ctx.globalAlpha = matched ? 0.75 : 0.4;
   ctx.drawImage(matched ? cached.matched : cached.waiting, 0, 0);
   ctx.restore();
-}
-
-/** Small picture of the pose through the user's own eyes: arm out, phone ahead. Not mirrored. */
-export function drawOwnView(canvas: HTMLCanvasElement, hand: HandLabel): void {
-  const ctx = canvas.getContext("2d")!;
-  const { width: w, height: h } = canvas;
-  ctx.fillStyle = "#101418";
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = "#8a93a0"; // the phone, sideways
-  ctx.fillRect(w * 0.3, h * 0.04, w * 0.4, h * 0.2);
-  ctx.fillStyle = "#26303a";
-  ctx.fillRect(w * 0.33, h * 0.06, w * 0.34, h * 0.16);
-  const size = h * 0.24;
-  const pts: Pt[] = ownViewPoints(hand).map(([x, y]) => [w / 2 + x * size, h * 0.84 + y * size]);
-  ctx.drawImage(silhouette(w, h, pts, [w / 2, h + size], size, "#e8c9a8"), 0, 0);
 }

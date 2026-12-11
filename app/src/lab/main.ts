@@ -3,7 +3,7 @@ import { cameraErrorMessage, openCamera } from "../capture/camera";
 import { FrameClock } from "../capture/clock";
 import type { Lang } from "../capture/cues";
 import { GUIDE_TEXT, PositionGuide } from "../capture/ghost";
-import { drawGhost, drawOwnView } from "../capture/ghostDraw";
+import { drawGhost } from "../capture/ghostDraw";
 import { createLandmarker, type Landmarker } from "../capture/landmarker";
 import { startFrameLoop } from "../capture/loop";
 import { drawOverlay } from "../capture/overlay";
@@ -29,7 +29,6 @@ const selDuration = $<HTMLSelectElement>("duration");
 const btnRecord = $<HTMLButtonElement>("record");
 const selGuide = $<HTMLSelectElement>("guide");
 const btnForce = $<HTMLButtonElement>("force");
-const poseEl = $<HTMLCanvasElement>("pose");
 const btnStop = $<HTMLButtonElement>("stop");
 const btnExport = $<HTMLButtonElement>("export");
 const cueEl = $<HTMLDivElement>("cue");
@@ -425,9 +424,6 @@ function updateButtons(): void {
   btnRecord.disabled = busy || !landmarker || !stopLoop || step.active || guide !== null;
   btnStop.disabled = !step.active && !guide;
   selGuide.disabled = step.active || guide !== null;
-  const hand = ghostHand();
-  poseEl.hidden = !hand || !stopLoop || step.active;
-  if (hand && !poseEl.hidden) drawOwnView(poseEl, hand);
   if (!guide) btnForce.hidden = true;
   btnExport.disabled = lastSession === null;
 }

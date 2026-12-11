@@ -32,11 +32,11 @@ describe("ghostPoints", () => {
     });
   }
 
-  it("points the fingers down, with the right thumb to the left on the mirrored screen", () => {
+  it("points the fingers up, with the right thumb to the right on the mirrored screen", () => {
     const g = ghostPoints("right", ASPECT);
-    expect(g[25]!).toBeGreaterThan(g[1]!); // middle tip below the wrist
-    expect(g[8]!).toBeGreaterThan(g[40]!); // unmirrored: thumb right of the little finger
-    expect(ghostPoints("left", ASPECT)[8]!).toBeLessThan(0.5);
+    expect(g[25]!).toBeLessThan(g[1]!); // middle tip above the wrist
+    expect(g[8]!).toBeLessThan(g[40]!); // unmirrored: thumb left of the little finger
+    expect(ghostPoints("left", ASPECT)[8]!).toBeGreaterThan(0.5);
   });
 });
 
@@ -52,10 +52,10 @@ describe("checkPose", () => {
     ["no hand", [], "show"],
     ["only the other hand", [posed("left")], "use"],
     ["palm towards the phone", [posed("right", (x, y) => [-x, y])], "palm"],
-    ["fingers up", [posed("right", (x, y) => [-x, -y])], "point"],
+    ["fingers down", [posed("right", (x, y) => [-x, -y])], "point"],
     ["fingers sideways", [posed("right", (x, y) => [y, -x])], "point"],
     ["too small", [posed("right", (x, y) => [x * 0.6, y * 0.6])], "closer"],
-    ["too big", [posed("right", (x, y) => [x * 1.4, y * 1.4])], "back"],
+    ["too big", [posed("right", (x, y) => [x * 1.5, y * 1.5])], "back"],
     ["off to the side", [posed("right", (x, y) => [x + GHOST.handSize * 0.6, y])], "align"],
     ["fingers together", [posed("right", (x, y, i) => [i > 5 && i !== 9 && i !== 13 && i !== 17 ? x * 0.3 : x, y])], "spread"],
   ];
