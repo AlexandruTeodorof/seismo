@@ -3,7 +3,7 @@ import { cameraErrorMessage, openCamera } from "../capture/camera";
 import { FrameClock } from "../capture/clock";
 import type { Lang } from "../capture/cues";
 import { GUIDE_TEXT, PositionGuide } from "../capture/ghost";
-import { drawGhost, drawGhostOnly, drawOwnView } from "../capture/ghostDraw";
+import { drawGhost, drawOwnView } from "../capture/ghostDraw";
 import { createLandmarker, type Landmarker } from "../capture/landmarker";
 import { startFrameLoop } from "../capture/loop";
 import { drawOverlay } from "../capture/overlay";
@@ -66,6 +66,7 @@ let guide: PositionGuide | null = null; // waiting for the hand to reach the gho
 let ghostMatched = false;
 let handLost = false;
 
+const lang = () => selLang.value as Lang;
 const ghostHand = (): HandLabel | null => (selGuide.value === "off" ? null : (selGuide.value as HandLabel));
 const viewMode = () => selView.value as SessionMeta["viewMode"];
 const setMessage = (text: string) => (messageEl.textContent = text);
@@ -121,11 +122,11 @@ function guideFrame(hands: RawHand[]): void {
   if (guide) {
     const s = guide.update(hands, dims.w / dims.h, nowS());
     ghostMatched = s.matched;
-    cueEl.textContent = GUIDE_TEXT[selLang.value as Lang][s.hint](guide.hand);
+    cueEl.textContent = GUIDE_TEXT[lang()][s.hint](guide.hand);
     if (s.ready) startStep();
   } else if (step.recording && ghostHand()) {
     const lost = hands.length === 0;
-    if (lost !== handLost) cueEl.textContent = lost ? GUIDE_TEXT[selLang.value as Lang].lost(ghostHand()!) : "";
+    if (lost !== handLost) cueEl.textContent = lost ? GUIDE_TEXT[lang()].lost(ghostHand()!) : "";
     handLost = lost;
   }
 }
@@ -133,7 +134,7 @@ function guideFrame(hands: RawHand[]): void {
 function startStep(): void {
   guide = null;
   handLost = false;
-  step.start(Number(selDuration.value), selLang.value as Lang);
+  step.start(Number(selDuration.value), lang());
   updateButtons();
 }
 
@@ -161,7 +162,8 @@ function draw(): void {
   }
   const hand = ghostHand();
   if (hand && step.recording) {
-    drawGhostOnly(ctx, hand);
+    drawOverlay(ctx, [], "outline", null); // measuring: only the still ghost, no live hand
+    drawGhost(ctx, hand, true);
     return;
   }
   drawOverlay(ctx, lastHands, viewMode(), step.countdown);
@@ -193,7 +195,8 @@ const step = new StepRunner({
     inferenceFps: null,
     delegate: landmarker?.delegate ?? "CPU",
     clock: "mediaTime",
-    viewMode: ghostHand() ? "outline" : viewMode(), // the ghost hides the live picture too
+    viewMode: ghostHand() ? "outline" : viewMode(),
+    guide: ghostHand() ?? undefined,
     userAgent: navigator.userAgent,
     aborted: null,
     plannedDurationS: durationS,

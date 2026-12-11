@@ -31,31 +31,27 @@ function silhouette(w: number, h: number, pts: Pt[], armTo: Pt, size: number, co
   return c;
 }
 
-// The last ghost drawn: redrawing it on every frame would slow the tracking.
-let cached: { key: string; img: HTMLCanvasElement } | null = null;
+// Both colours of the current ghost: redrawing on every frame, or whenever the match flickers, would slow the tracking.
+let cacheKey = "";
+let cached: { waiting: HTMLCanvasElement; matched: HTMLCanvasElement } | null = null;
 
 /** The ghost over the camera picture (the canvas is mirrored by CSS, like the video). */
 export function drawGhost(ctx: CanvasRenderingContext2D, hand: HandLabel, matched: boolean): void {
   const { width: w, height: h } = ctx.canvas;
   if (!w || !h) return;
-  const key = `${hand} ${matched} ${w}x${h}`;
-  if (cached?.key !== key) {
+  const key = `${hand} ${w}x${h}`;
+  if (!cached || cacheKey !== key) {
     const g = ghostPoints(hand, w / h);
     const pts: Pt[] = Array.from({ length: 21 }, (_, i) => [g[2 * i]! * w, g[2 * i + 1]! * h]);
     const size = Math.hypot(pts[9]![0] - pts[0]![0], pts[9]![1] - pts[0]![1]);
-    cached = { key, img: silhouette(w, h, pts, [pts[0]![0], -size], size, COLORS[matched ? "matched" : "waiting"]) };
+    const make = (color: string) => silhouette(w, h, pts, [pts[0]![0], -size], size, color);
+    cached = { waiting: make(COLORS.waiting), matched: make(COLORS.matched) };
+    cacheKey = key;
   }
   ctx.save();
   ctx.globalAlpha = matched ? 0.75 : 0.4;
-  ctx.drawImage(cached.img, 0, 0);
+  ctx.drawImage(matched ? cached.matched : cached.waiting, 0, 0);
   ctx.restore();
-}
-
-/** While measuring: no live picture, only the still ghost. */
-export function drawGhostOnly(ctx: CanvasRenderingContext2D, hand: HandLabel): void {
-  ctx.fillStyle = "#101418";
-  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  drawGhost(ctx, hand, true);
 }
 
 /** Small picture of the pose through the user's own eyes: arm out, phone ahead. Not mirrored. */

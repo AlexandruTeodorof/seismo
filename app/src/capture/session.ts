@@ -17,6 +17,7 @@ export interface SessionMeta {
   delegate: "GPU" | "CPU";
   clock: ClockSource;
   viewMode: "mirror" | "outline";
+  guide?: HandLabel; // ghost-hand guide used: this hand asked for, live picture and skeleton hidden while recording
   userAgent: string;
   aborted: null | "hidden" | "resized" | "cap" | "stopped_early" | "stalled";
   plannedDurationS: number | null;

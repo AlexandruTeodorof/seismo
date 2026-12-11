@@ -110,5 +110,7 @@ describe("GUIDE_TEXT", () => {
       }
     }
     expect(GUIDE_TEXT.en.use("left")).toBe("Use your left hand");
+    expect(GUIDE_TEXT.ro.show("right")).toBe("Arătați mâna dreaptă");
+    expect(GUIDE_TEXT.ro.use("left")).toBe("Folosiți mâna stângă");
   });
 });
