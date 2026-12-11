@@ -1,11 +1,9 @@
 // Results table and landmark export for the capture lab.
-import type { analyzeSession, HandResult } from "../capture/analyzeSession";
+import type { HandResult, SessionAnalysis } from "../capture/analyzeSession";
 import { serializeSession, type Session } from "../capture/session";
 import type { SignalMetrics } from "../dsp/analyze";
 import { removeJitter } from "../dsp/spectral";
 import { FINGERS } from "../dsp/types";
-
-export type SessionAnalysis = ReturnType<typeof analyzeSession>;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -42,6 +40,11 @@ function signalRow(name: string, m: SignalMetrics | null): HTMLTableRowElement {
   ]);
 }
 
+const REASON_TEXT: Record<string, string> = {
+  incomplete: "Not measured: the recording must reach 29.5 seconds.",
+  wrong_hand: "Not measured: check which hand you used.",
+};
+
 function handSection(label: string, r: HandResult): HTMLElement {
   const sec = el("section");
   sec.append(el("h3", `${label} hand`));
@@ -50,7 +53,7 @@ function handSection(label: string, r: HandResult): HTMLElement {
     return sec;
   }
   if ("reason" in r) {
-    sec.append(el("p", `Insufficient: ${r.reason}`));
+    sec.append(el("p", REASON_TEXT[r.reason] ?? `Insufficient: ${r.reason}`));
     return sec;
   }
   sec.append(el("p", `sourceFps ${r.sourceFps.toFixed(1)}   missingFraction ${(r.missingFraction * 100).toFixed(1)}%`));
@@ -66,14 +69,13 @@ export function renderResults(container: HTMLElement, a: SessionAnalysis, meta: 
   container.replaceChildren();
   container.append(el("p", `Recorded ${meta.createdAt} (${meta.source}, ${meta.imageWidth}x${meta.imageHeight}, ${meta.delegate})`));
   if (a.aborted !== null) {
-    container.append(el("p", `Aborted: ${a.aborted} — no metrics.`));
-    return;
+    container.append(el("p", `Aborted: ${a.aborted}`));
   }
   container.append(handSection("left", a.left), handSection("right", a.right));
   container.append(
     el(
       "p",
-      "Movement is approximate, as a share of hand size (wrist to middle knuckle). Jitter = shaking added by the hand tracking, estimated from the fastest movement in this recording, so jerks, or a tremor faster than about 6.5 Hz, may be partly counted as jitter. For trends, compare recordings of the same length. Uncertain = jitter may explain half of the movement or more. Slow movement still includes jitter, and may be slow tremor or the hand drifting.",
+      "Measured from second 2 to 29.5. Movement is approximate, as a share of hand size (wrist to middle knuckle). Jitter = shaking added by the hand tracking, estimated from the fastest movement in this recording, so jerks, or a tremor faster than about 6.5 Hz, may be partly counted as jitter. For trends, compare recordings of the same length. Uncertain = jitter may explain half of the movement or more. Slow movement still includes jitter, and may be slow tremor or the hand drifting.",
     ),
   );
 }

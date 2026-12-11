@@ -42,6 +42,7 @@ On each device and browser (iPhone: use the Vercel URL over HTTPS):
 - Second review (2026-12-11): a restarted frame count no longer freezes tracking; after an interruption the camera counts as back only once a new frame arrives; "Relax" is spoken when the recording ends, not on the wall clock; a recording missing more than its last 0.5 s is always marked stalled.
 - Release check (T2): the Vercel build runs the tests first. Four test files read `fixtures/`, outside Root Directory `app`, so Vercel's "Include source files outside of the Root Directory" must stay on.
 - Recording format 2 (T4, 2026-12-11): files keep every frame (those the clock rejects have `tS: null` and are not searched for hands), every hand MediaPipe reports (it is set to look for at most two) under MediaPipe's own label, the browser's frame times, and depth (`z` and `world`, never measured). Hands are labelled when the file is analysed, so the rule can change later. Version 1 files still open. Files are about three times bigger. The founder's nine complete recordings gave identical results before and after. Frames at a changed picture size are not stored: the step is aborted.
+- Hand following and comparison window (T5, 2026-12-11): every recording is measured over seconds 2 to 29.5 only, and must reach 29.5 s ("incomplete" otherwise); one stopped after that still counts, whatever stopped it. When a step asks for one hand (`meta.guide`), `app/src/capture/follow.ts` follows that hand by position, because MediaPipe's label can flip; it is "wrong_hand" when that label never appears or more than 20% of the followed frames carry the other one. Without `meta.guide`, hands go by label. A pause over 0.2 s at either end of the window counts as missing. The lab's 10 s step is gone, as it can't reach 29.5 s. `ALGORITHM_VERSION` 1.4.0.
 - Clock source per browser: _to be filled in after device runs_.
 - Delegate per browser: _to be filled in after device runs_.
 - Threshold changes: _none yet_.
@@ -63,9 +64,8 @@ On each device and browser (iPhone: use the Vercel URL over HTTPS):
 
 ## Carried to Stage 3 (fix before scans are stored)
 
-1. **Follow each hand between frames** (T5). Every detected hand is now stored with its MediaPipe label; assignment still goes by label alone.
-2. **Stored rates.** Store step-average camera and inference rates in the meta (`clockFellBack` is done). Today the meta holds the last-2-s rates at the end of the step.
-3. **Repeated frames in the rAF fallback.** On live streams, detect new frames with `getVideoPlaybackQuality().totalVideoFrames`. This only matters for browsers without rVFC.
-4. **Harden `parseSession`** (xy length, labels, image size finite and positive, `aborted` present) before any import or backup.
-5. **Portrait-aspect test** for `analyzeSession`.
-6. **Deferred minor test gaps** (boundary values, StepRunner edge cases, loop/openCamera fakes) and the `fetch-mediapipe` robustness items (hash before write, download timeout).
+1. **Stored rates.** Store step-average camera and inference rates in the meta (`clockFellBack` is done). Today the meta holds the last-2-s rates at the end of the step.
+2. **Repeated frames in the rAF fallback.** On live streams, detect new frames with `getVideoPlaybackQuality().totalVideoFrames`. This only matters for browsers without rVFC.
+3. **Harden `parseSession`** (xy length, labels, image size finite and positive, `aborted` present) before any import or backup.
+4. **Portrait-aspect test** for `analyzeSession`.
+5. **Deferred minor test gaps** (boundary values, StepRunner edge cases, loop/openCamera fakes) and the `fetch-mediapipe` robustness items (hash before write, download timeout).

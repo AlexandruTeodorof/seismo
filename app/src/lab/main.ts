@@ -1,4 +1,5 @@
 // Capture lab: wires the camera session, quality, ghost hand, cues, recording and analysis.
+import type { SessionAnalysis } from "../capture/analyzeSession";
 import { cameraErrorMessage } from "../capture/camera";
 import { CameraSession, type CameraError } from "../capture/cameraSession";
 import type { Lang } from "../capture/cues";
@@ -11,7 +12,7 @@ import { keepForExport, type Session, type SessionMeta } from "../capture/sessio
 import { speak, unlockSpeech } from "../capture/speech";
 import type { HandLabel, RawHand, RecordedFrame } from "../capture/types";
 import { ALGORITHM_VERSION } from "../dsp/types";
-import { downloadSession, renderResults, type SessionAnalysis } from "./results";
+import { downloadSession, renderResults } from "./results";
 import { formatStatus, HandQualityBuffers } from "./status";
 import { END_TEXT, StepRunner } from "./step";
 
