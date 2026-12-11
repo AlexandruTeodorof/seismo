@@ -13,6 +13,14 @@ function hand(label: "left" | "right") {
 }
 
 describe("HandQualityBuffers", () => {
+  it("counts a hand partly out of the picture as missing, like the results", () => {
+    const b = new HandQualityBuffers();
+    const cut = hand("right");
+    cut.xy[8] = -0.01;
+    for (let i = 0; i <= 60; i++) b.push({ tS: i / 30, hands: [cut] }, 4 / 3, i / 30);
+    expect(b.assess("right", 120, 2).issues).toEqual(["no_hand"]);
+  });
+
   it("reports no_frames once frames stop, instead of the last good values", () => {
     const b = new HandQualityBuffers();
     const wall0 = 100; // wall clock (s) at frame tS = 0

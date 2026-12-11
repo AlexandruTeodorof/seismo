@@ -114,3 +114,14 @@ describe("GUIDE_TEXT", () => {
     expect(GUIDE_TEXT.ro.use("left")).toBe("Folosiți mâna stângă");
   });
 });
+
+describe("a hand partly out of the picture", () => {
+  for (const hand of ["left", "right"] as const) {
+    it(`is not accepted in portrait (${hand})`, () => {
+      const big = posed(hand, (x, y) => [1.3 * x, 1.3 * y], hand, 9 / 16);
+      expect(Array.from(big.xy).some((v) => v < 0 || v > 1)).toBe(true);
+      expect(checkPose([big], hand, 9 / 16)).toBe("whole");
+      expect(checkPose([posed(hand, undefined, hand, 9 / 16)], hand, 9 / 16)).toBeNull();
+    });
+  }
+});

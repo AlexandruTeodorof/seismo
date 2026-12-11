@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_RECORDING_S, Recorder, parseSession, serializeSession } from "./session";
+import { keepForExport, MAX_RECORDING_S, Recorder, parseSession, serializeSession, type Session, type SessionMeta } from "./session";
 import { testMeta } from "../test/meta";
 
 describe("session file", () => {
@@ -42,5 +42,20 @@ describe("session file", () => {
     expect(s.meta.aborted).toBe("hidden");
     expect(s.meta.inferenceFps).toBe(12);
     expect(s.frames).toHaveLength(0);
+  });
+});
+
+describe("keepForExport", () => {
+  const s = (aborted: SessionMeta["aborted"]): Session => ({ meta: { ...testMeta(), aborted }, frames: [] });
+  it("does not let a stopped recording replace a complete one", () => {
+    const good = s(null);
+    expect(keepForExport(good, s("stopped_early"))).toBe(good);
+  });
+  it("otherwise keeps the newest", () => {
+    const next = s(null), stopped = s("hidden");
+    expect(keepForExport(s(null), next)).toBe(next);
+    expect(keepForExport(s("stalled"), next)).toBe(next);
+    expect(keepForExport(s("stalled"), stopped)).toBe(stopped);
+    expect(keepForExport(null, stopped)).toBe(stopped);
   });
 });

@@ -58,6 +58,11 @@ export class Recorder {
   }
 }
 
+/** Which recording Export saves: a stopped one never replaces a complete one. */
+export function keepForExport(current: Session | null, next: Session): Session {
+  return current && current.meta.aborted === null && next.meta.aborted !== null ? current : next;
+}
+
 const r5 = (v: number) => Math.round(v * 1e5) / 1e5;
 
 export function serializeSession(s: Session): string {

@@ -7,27 +7,36 @@ export function userHandLabel(mpLabel: "Left" | "Right", inputMirrored: boolean)
   return left !== inputMirrored ? "left" : "right";
 }
 
-/** At most one hand per label (higher score wins), left before right. */
+/** Two detections with wrists this close (normalised units) are the same hand seen twice. */
+const SAME_HAND = 0.05;
+
+/**
+ * At most one hand per label, left before right. Of one hand detected twice, the higher score wins.
+ * A label given to two separate hands is dropped: picking one could jump from hand to hand between
+ * frames and look like movement.
+ */
 export function labelHands(hands: MpHand[], inputMirrored: boolean): RawHand[] {
-  const best = new Map<HandLabel, RawHand>();
-  for (const h of hands) {
-    const label = userHandLabel(h.mpLabel, inputMirrored);
-    const cur = best.get(label);
-    if (!cur || h.score > cur.score) best.set(label, { label, score: h.score, xy: h.xy });
-  }
   const out: RawHand[] = [];
-  const l = best.get("left");
-  const r = best.get("right");
-  if (l) out.push(l);
-  if (r) out.push(r);
+  for (const label of ["left", "right"] as const) {
+    const same = hands.filter((h) => userHandLabel(h.mpLabel, inputMirrored) === label).sort((a, b) => b.score - a.score);
+    const best = same[0];
+    if (!best) continue;
+    const separate = same.some((h) => Math.hypot(h.xy[0]! - best.xy[0]!, h.xy[1]! - best.xy[1]!) > SAME_HAND);
+    if (!separate) out.push({ label, score: best.score, xy: best.xy });
+  }
   return out;
 }
 
-/** One LandmarkFrame per captured frame; x scaled by aspect (square units), null when absent. */
+/** Every landmark is inside the picture. MediaPipe guesses the ones outside, so they must not be measured. */
+export function isWhole(xy: Float32Array): boolean {
+  return xy.every((v) => v >= 0 && v <= 1);
+}
+
+/** One LandmarkFrame per captured frame; x scaled by aspect (square units), null when absent or partly out of the picture. */
 export function toHandFrames(frames: CapturedFrame[], hand: HandLabel, aspect: number): LandmarkFrame[] {
   return frames.map((f) => {
     const h = f.hands.find((x) => x.label === hand);
-    if (!h) return { tS: f.tS, xy: null };
+    if (!h || !isWhole(h.xy)) return { tS: f.tS, xy: null };
     const xy = new Float32Array(h.xy);
     for (let i = 0; i < xy.length; i += 2) xy[i] = xy[i]! * aspect;
     return { tS: f.tS, xy };

@@ -1,5 +1,5 @@
 // Live status for the capture lab: per-hand quality buffers and the status text.
-import { handSizeFrac } from "../capture/hands";
+import { handSizeFrac, isWhole } from "../capture/hands";
 import { assessQuality, QUALITY, type Quality, type QualitySample } from "../capture/quality";
 import type { CapturedFrame, ClockSource, HandLabel } from "../capture/types";
 
@@ -19,7 +19,7 @@ export class HandQualityBuffers {
     for (const label of LABELS) {
       const b = this.buf[label];
       if (b.length > 0 && f.tS < b[b.length - 1]!.tS) b.length = 0; // clock restarted
-      const h = f.hands.find((x) => x.label === label);
+      const h = f.hands.find((x) => x.label === label && isWhole(x.xy));
       b.push({ tS: f.tS, detected: !!h, handFrac: h ? handSizeFrac(h.xy, aspect) : null });
       const cutoff = f.tS - QUALITY.windowS;
       let drop = 0;

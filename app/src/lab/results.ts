@@ -91,5 +91,5 @@ export function downloadSession(s: Session): void {
   document.body.append(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), 60_000); // iOS reads the file only after the user confirms
 }

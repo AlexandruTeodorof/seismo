@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handSizeFrac, labelHands, toHandFrames, userHandLabel } from "./hands";
+import { handSizeFrac, isWhole, labelHands, toHandFrames, userHandLabel } from "./hands";
 import type { CapturedFrame, MpHand } from "./types";
 
 const mk = (mpLabel: "Left" | "Right", score: number, x = 0.5, y = 0.25): MpHand => {
@@ -27,6 +27,10 @@ describe("labelHands", () => {
     expect(out[0]!.score).toBe(0.9);
     expect(out[0]!.label).toBe("left");
   });
+  it("drops a label given to two separate hands: which is which cannot be told", () => {
+    const out = labelHands([mk("Left", 0.9, 0.2), mk("Left", 0.8, 0.7), mk("Right", 0.7)], false);
+    expect(out.map((h) => h.label)).toEqual(["right"]);
+  });
   it("sorts left before right", () => {
     const out = labelHands([mk("Right", 0.8), mk("Left", 0.7)], false);
     expect(out.map((h) => h.label)).toEqual(["left", "right"]);
@@ -47,6 +51,25 @@ describe("toHandFrames", () => {
     expect(hand.xy[0]).toBe(0.5); // input not mutated
     expect(out[1]!.xy).toBeNull();
     expect(out[1]!.tS).toBe(0.1);
+  });
+});
+
+describe("a hand partly out of the picture", () => {
+  const cut = (i: number, v: number) => {
+    const h = mk("Left", 0.9);
+    h.xy[i] = v;
+    return h.xy;
+  };
+  it("is not whole, whichever edge it crosses", () => {
+    expect(isWhole(mk("Left", 0.9).xy)).toBe(true);
+    expect(isWhole(cut(8, -0.01))).toBe(false);
+    expect(isWhole(cut(8, 1.01))).toBe(false);
+    expect(isWhole(cut(9, -0.01))).toBe(false);
+    expect(isWhole(cut(9, 1.01))).toBe(false);
+  });
+  it("counts as missing: the points outside are guesses", () => {
+    const frames: CapturedFrame[] = [{ tS: 0, hands: [{ label: "left", score: 0.9, xy: cut(8, -0.01) }] }];
+    expect(toHandFrames(frames, "left", 9 / 16)[0]!.xy).toBeNull();
   });
 });
 

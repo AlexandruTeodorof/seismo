@@ -4,12 +4,13 @@ import { FrameClock } from "../capture/clock";
 import type { Lang } from "../capture/cues";
 import { GUIDE_TEXT, PositionGuide } from "../capture/ghost";
 import { drawGhost } from "../capture/ghostDraw";
+import { isWhole } from "../capture/hands";
 import { createLandmarker, type Landmarker } from "../capture/landmarker";
 import { startFrameLoop } from "../capture/loop";
 import { drawOverlay } from "../capture/overlay";
 import { createPipeline } from "../capture/pipeline";
 import { FrameCountMeter, meanLuma, RateMeter } from "../capture/quality";
-import type { Session, SessionMeta } from "../capture/session";
+import { keepForExport, type Session, type SessionMeta } from "../capture/session";
 import { speak, unlockSpeech } from "../capture/speech";
 import type { CapturedFrame, FrameMeta, HandLabel, RawHand } from "../capture/types";
 import { ALGORITHM_VERSION } from "../dsp/types";
@@ -124,7 +125,7 @@ function guideFrame(hands: RawHand[]): void {
     cueEl.textContent = GUIDE_TEXT[lang()][s.hint](guide.hand);
     if (s.ready) startStep();
   } else if (step.recording && ghostHand()) {
-    const lost = hands.length === 0;
+    const lost = !hands.some((h) => h.label === ghostHand() && isWhole(h.xy));
     if (lost !== handLost) cueEl.textContent = lost ? GUIDE_TEXT[lang()].lost(ghostHand()!) : "";
     handLost = lost;
   }
@@ -214,8 +215,11 @@ const step = new StepRunner({
       setMessage(END_TEXT.cancelled);
       return;
     }
-    if (session.meta.aborted !== null) setMessage(END_TEXT[session.meta.aborted]);
-    lastSession = session;
+    lastSession = keepForExport(lastSession, session);
+    if (session.meta.aborted !== null) {
+      const kept = lastSession === session ? "" : " Export still saves your last complete recording.";
+      setMessage(END_TEXT[session.meta.aborted] + kept);
+    }
     updateButtons();
     analyse(session);
   },

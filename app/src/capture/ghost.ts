@@ -1,6 +1,6 @@
 // The ghost hand: target pose, pose check and "hold it there" timer. Pure: no DOM.
 import type { Lang } from "./cues";
-import { handSizeFrac } from "./hands";
+import { handSizeFrac, isWhole } from "./hands";
 import type { HandLabel, RawHand } from "./types";
 
 /** Target pose and tolerances. Square units are fractions of the image height. Adjustable. */
@@ -38,7 +38,7 @@ export function ghostPoints(hand: HandLabel, aspect: number): Float32Array {
   return out;
 }
 
-export type GuideHint = "show" | "use" | "palm" | "point" | "closer" | "back" | "align" | "spread" | "hold" | "lost";
+export type GuideHint = "show" | "use" | "palm" | "point" | "closer" | "back" | "align" | "whole" | "spread" | "hold" | "lost";
 
 /** The first thing to correct, or null when the expected hand is on the ghost. */
 export function checkPose(hands: RawHand[], expected: HandLabel, aspect: number): Exclude<GuideHint, "hold" | "lost"> | null {
@@ -60,6 +60,7 @@ export function checkPose(hands: RawHand[], expected: HandLabel, aspect: number)
   if (scale > GHOST.maxScale) return "back";
   const off = Math.hypot((p[0]! - GHOST.wristX) * aspect, p[1]! - GHOST.wristY);
   if (off > GHOST.wristTolerance * GHOST.handSize) return "align";
+  if (!isWhole(p)) return "whole";
   const [ax, ay] = rel(8);
   const [bx, by] = rel(20);
   if (Math.hypot(ax - bx, ay - by) / size < GHOST.minSpread) return "spread";
@@ -110,6 +111,7 @@ export const GUIDE_TEXT: Record<Lang, Record<GuideHint, (hand: HandLabel) => str
     closer: same("Move your hand closer"),
     back: same("Move your hand back"),
     align: same("Move your hand onto the ghost hand"),
+    whole: same("Move back until your whole hand is in view"),
     spread: same("Spread your fingers"),
     hold: same("Good, stay there"),
     lost: same("Bring your hand back into view"),
@@ -122,6 +124,7 @@ export const GUIDE_TEXT: Record<Lang, Record<GuideHint, (hand: HandLabel) => str
     closer: same("Apropiați mâna"),
     back: same("Îndepărtați mâna"),
     align: same("Aduceți mâna peste mâna desenată"),
+    whole: same("Îndepărtați mâna până se vede toată"),
     spread: same("Răsfirați degetele"),
     hold: same("Bine, rămâneți așa"),
     lost: same("Aduceți mâna înapoi în imagine"),
