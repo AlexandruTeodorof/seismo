@@ -41,6 +41,7 @@ On each device and browser (iPhone: use the Vercel URL over HTTPS):
 - Shared camera module (T3, 2026-12-11): `CameraSession` in `app/src/capture/cameraSession.ts` owns the source, hand model, frame loop, interruptions and wake lock; the lab uses it and the scan page will. Pages get reason codes and write their own text. Fixed on the way: the abort message survives the camera coming back, Record is off while the camera is lost, and the screen can sleep after a failed start. Checked in headless Chromium with a fake camera; not yet on the iPhone.
 - Second review (2026-12-11): a restarted frame count no longer freezes tracking; after an interruption the camera counts as back only once a new frame arrives; "Relax" is spoken when the recording ends, not on the wall clock; a recording missing more than its last 0.5 s is always marked stalled.
 - Release check (T2): the Vercel build runs the tests first. Four test files read `fixtures/`, outside Root Directory `app`, so Vercel's "Include source files outside of the Root Directory" must stay on.
+- Recording format 2 (T4, 2026-12-11): files keep every frame (those the clock rejects have `tS: null` and are not searched for hands), every hand MediaPipe reports (it is set to look for at most two) under MediaPipe's own label, the browser's frame times, and depth (`z` and `world`, never measured). Hands are labelled when the file is analysed, so the rule can change later. Version 1 files still open. Files are about three times bigger. The founder's nine complete recordings gave identical results before and after. Frames at a changed picture size are not stored: the step is aborted.
 - Clock source per browser: _to be filled in after device runs_.
 - Delegate per browser: _to be filled in after device runs_.
 - Threshold changes: _none yet_.
@@ -62,11 +63,9 @@ On each device and browser (iPhone: use the Vercel URL over HTTPS):
 
 ## Carried to Stage 3 (fix before scans are stored)
 
-1. **Same-label dedupe drops raw data.** Store every detected hand with its MediaPipe label and assign labels at analysis time, or check spatial continuity (nearest wrist; mark a frame missing on a jump larger than about one hand size). Do this before IndexedDB storage fixes the format.
-2. **Stored rates.** Store step-average camera and inference rates and the clock `fellBack` flag in the meta. Today the meta holds the last-2-s rates at the end of the step.
+1. **Follow each hand between frames** (T5). Every detected hand is now stored with its MediaPipe label; assignment still goes by label alone.
+2. **Stored rates.** Store step-average camera and inference rates in the meta (`clockFellBack` is done). Today the meta holds the last-2-s rates at the end of the step.
 3. **Repeated frames in the rAF fallback.** On live streams, detect new frames with `getVideoPlaybackQuality().totalVideoFrames`. This only matters for browsers without rVFC.
 4. **Harden `parseSession`** (xy length, labels, image size finite and positive, `aborted` present) before any import or backup.
 5. **Portrait-aspect test** for `analyzeSession`.
-6. **Wake lock not released** when opening the camera fails.
-7. **Small message issues on camera loss.** A mute followed by an "ended" event overwrites the abort explanation, and an unmute clears it.
-8. **Deferred minor test gaps** (boundary values, StepRunner edge cases, loop/openCamera fakes) and the `fetch-mediapipe` robustness items (hash before write, download timeout).
+6. **Deferred minor test gaps** (boundary values, StepRunner edge cases, loop/openCamera fakes) and the `fetch-mediapipe` robustness items (hash before write, download timeout).

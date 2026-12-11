@@ -4,12 +4,12 @@ import { CameraSession, type CameraError } from "../capture/cameraSession";
 import type { Lang } from "../capture/cues";
 import { GUIDE_TEXT, PositionGuide } from "../capture/ghost";
 import { drawGhost } from "../capture/ghostDraw";
-import { isWhole } from "../capture/hands";
+import { isWhole, labelFrame } from "../capture/hands";
 import { drawOverlay } from "../capture/overlay";
 import { meanLuma } from "../capture/quality";
 import { keepForExport, type Session, type SessionMeta } from "../capture/session";
 import { speak, unlockSpeech } from "../capture/speech";
-import type { CapturedFrame, HandLabel, RawHand } from "../capture/types";
+import type { HandLabel, RawHand, RecordedFrame } from "../capture/types";
 import { ALGORITHM_VERSION } from "../dsp/types";
 import { downloadSession, renderResults, type SessionAnalysis } from "./results";
 import { formatStatus, HandQualityBuffers } from "./status";
@@ -96,13 +96,15 @@ function errorText({ kind, error }: CameraError): string {
   return `${what[kind]}: ${why}`;
 }
 
-function handleFrame(f: CapturedFrame): void {
+function handleFrame(f: RecordedFrame): void {
   const dims = camera.dims;
-  lastHands = f.hands;
-  if (dims) quality.push(f, dims.w / dims.h, nowS());
   if (step.recording && !recordedDims && dims) recordedDims = { ...dims }; // a later change aborts "resized"
   step.onFrame(f);
-  guideFrame(f.hands);
+  const live = labelFrame(f, camera.inputMirrored);
+  if (!live) return;
+  lastHands = live.hands;
+  if (dims) quality.push(live, dims.w / dims.h, nowS());
+  guideFrame(live.hands);
   draw();
 }
 
@@ -176,7 +178,7 @@ const step = new StepRunner({
   },
   meta: (durationS) => ({
     format: "seismo-landmarks",
-    formatVersion: 1,
+    formatVersion: 2,
     algorithmVersion: ALGORITHM_VERSION,
     createdAt: new Date().toISOString(),
     source: camera.source,
@@ -188,6 +190,8 @@ const step = new StepRunner({
     inferenceFps: null,
     delegate: camera.delegate ?? "CPU",
     clock: "mediaTime",
+    clockFellBack: false,
+    inputMirrored: camera.inputMirrored,
     viewMode: ghostHand() ? "outline" : viewMode(),
     guide: ghostHand() ?? undefined,
     userAgent: navigator.userAgent,
@@ -199,6 +203,7 @@ const step = new StepRunner({
     measuredCameraFps: round1(camera.cameraFps().fps),
     inferenceFps: round1(camera.inferenceFps()),
     clock: camera.clock.source,
+    clockFellBack: camera.clock.fellBack,
   }),
   end(session, reason) {
     ghostMatched = false;

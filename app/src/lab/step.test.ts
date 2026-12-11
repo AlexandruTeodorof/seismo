@@ -4,7 +4,7 @@ import { StepRunner, type EndReason } from "./step";
 
 const META: SessionMeta = {
   format: "seismo-landmarks",
-  formatVersion: 1,
+  formatVersion: 2,
   algorithmVersion: "test",
   createdAt: "2026-12-06T00:00:00.000Z",
   source: "camera",
@@ -16,6 +16,8 @@ const META: SessionMeta = {
   inferenceFps: null,
   delegate: "CPU",
   clock: "mediaTime",
+  clockFellBack: false,
+  inputMirrored: false,
   viewMode: "mirror",
   userAgent: "test",
   aborted: null,
@@ -41,7 +43,7 @@ function feed(step: StepRunner, fromS: number, seconds: number, fps = 30): void 
   for (let i = 0; i < n; i++) {
     vi.advanceTimersByTime(1000 / fps);
     if (!step.recording) return;
-    step.onFrame({ tS: fromS + (i + 1) / fps, hands: [] });
+    step.onFrame({ tS: fromS + (i + 1) / fps, times: null, hands: [] });
   }
 }
 
@@ -113,10 +115,23 @@ describe("StepRunner", () => {
     step.start(10, "en");
     vi.advanceTimersByTime(4000);
     feed(step, 0, 8);
-    step.onFrame({ tS: 11, hands: [] }); // before the timer notices
+    step.onFrame({ tS: 11, times: null, hands: [] }); // before the timer notices
     expect(ends).toHaveLength(1);
     expect(ends[0]!.reason).toBe("stalled");
     expect(ends[0]!.session!.meta.aborted).toBe("stalled");
+  });
+
+  it("keeps frames the clock rejects, without taking them for progress", () => {
+    const { step, ends } = runner();
+    step.start(10, "en");
+    vi.advanceTimersByTime(4000);
+    feed(step, 0, 3);
+    for (let i = 0; i < 100; i++) {
+      vi.advanceTimersByTime(90);
+      step.onFrame({ tS: null, times: { now: i }, hands: [] });
+    }
+    expect(ends[0]!.reason).toBe("stalled");
+    expect(ends[0]!.session!.frames.filter((f) => f.tS === null).length).toBeGreaterThan(50);
   });
 
   it('records "stopped_early" when stopped during recording', () => {

@@ -52,7 +52,7 @@ function setup() {
   const session: CameraSession = new CameraSession(
     video,
     {
-      onFrame: (f) => log.push(`frame ${f.tS.toFixed(1)}`),
+      onFrame: (f) => log.push(f.tS === null ? "rejected frame" : `frame ${f.tS.toFixed(1)}`),
       onResize: (w, h) => log.push(`resize ${w}x${h}`),
       onStop: () => log.push(`stop ${session.clock.source}`),
       onLost: (why) => log.push(`lost ${why}`),
@@ -149,7 +149,7 @@ describe("camera session: stop", () => {
     s.frame(0);
     s.frame(0); // duplicate
     s.session.stop();
-    expect(s.log).toEqual(["frame 0.0", "stop mediaTime", "loop stopped"]);
+    expect(s.log).toEqual(["frame 0.0", "rejected frame", "stop mediaTime", "loop stopped"]);
     expect(s.cam.track.stop).toHaveBeenCalled();
     expect(s.landmarker.close).toHaveBeenCalled();
     expect(s.session).toMatchObject({ running: false, ready: false, dims: null, frameAgeS: null });

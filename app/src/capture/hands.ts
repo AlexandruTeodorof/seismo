@@ -1,5 +1,5 @@
 import type { LandmarkFrame } from "../dsp/landmarks";
-import type { CapturedFrame, HandLabel, MpHand, RawHand } from "./types";
+import type { CapturedFrame, HandLabel, MpHand, RawHand, RecordedFrame } from "./types";
 
 /** MediaPipe labels the subject's own hand in an unmirrored image; mirrored input swaps its labels. */
 export function userHandLabel(mpLabel: "Left" | "Right", inputMirrored: boolean): HandLabel {
@@ -25,6 +25,11 @@ export function labelHands(hands: MpHand[], inputMirrored: boolean): RawHand[] {
     if (!separate) out.push({ label, score: best.score, xy: best.xy });
   }
   return out;
+}
+
+/** A stored frame with its hands labelled; null when it has no time. */
+export function labelFrame(f: RecordedFrame, inputMirrored: boolean): CapturedFrame | null {
+  return f.tS === null ? null : { tS: f.tS, hands: labelHands(f.hands, inputMirrored) };
 }
 
 /** Every landmark is inside the picture. MediaPipe guesses the ones outside, so they must not be measured. */

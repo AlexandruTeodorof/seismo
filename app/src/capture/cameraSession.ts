@@ -5,7 +5,7 @@ import { createLandmarker, type Landmarker } from "./landmarker";
 import { startFrameLoop } from "./loop";
 import { createPipeline } from "./pipeline";
 import { FrameCountMeter, RateMeter } from "./quality";
-import type { CapturedFrame, FrameMeta } from "./types";
+import type { FrameMeta, RecordedFrame } from "./types";
 import { createWakeLock, type WakeLock } from "./wakeLock";
 
 export type CameraError = { kind: "camera" | "file" | "model" | "frame"; error: unknown };
@@ -13,7 +13,8 @@ export type CameraError = { kind: "camera" | "file" | "model" | "frame"; error: 
 export type LostReason = "interrupted" | "stopped";
 
 export interface CameraHooks {
-  onFrame(f: CapturedFrame): void;
+  /** Every frame, including those the clock rejects (tS null). */
+  onFrame(f: RecordedFrame): void;
   /** The picture changed size; tracking restarts at the new size right after this. */
   onResize(w: number, h: number): void;
   /** The source is about to be torn down; its clock and rates can still be read. */
@@ -37,6 +38,7 @@ const nowS = () => performance.now() / 1000;
 export class CameraSession {
   /** What the current (or last) source is, and what the camera says about itself. */
   source: "camera" | "file" = "camera";
+  readonly inputMirrored = false; // camera and file frames are raw; only the screen shows them mirrored
   facingMode: string | null = null;
   reportedFps: number | null = null;
   /** Size of the newest video frame; null before the first. */
@@ -65,7 +67,6 @@ export class CameraSession {
   ) {
     this.deps = deps ?? { openCamera, createLandmarker, startFrameLoop, wake: createWakeLock() };
     this.pipeline = createPipeline({
-      inputMirrored: false, // camera and file frames are raw (unmirrored)
       detect: (tS) => {
         if (!this.landmarker) return [];
         const hands = this.landmarker.detect(this.video, tS);

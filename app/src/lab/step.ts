@@ -1,7 +1,7 @@
 // One recording step: spoken countdown, recording from t = 0 to durationS, abort handling.
 import { cueSchedule, type Lang } from "../capture/cues";
 import { Recorder, type Session, type SessionMeta } from "../capture/session";
-import type { CapturedFrame } from "../capture/types";
+import type { RecordedFrame } from "../capture/types";
 
 export type AbortReason = NonNullable<SessionMeta["aborted"]>;
 /** null = completed (or hit the cap, which the Recorder records itself); "cancelled" = ended before t = 0. */
@@ -72,10 +72,14 @@ export class StepRunner {
     this.tick();
   }
 
-  /** Feed every captured frame; ends the step at durationS or when the Recorder is full. */
-  onFrame(f: CapturedFrame): void {
+  /** Feed every frame; ends the step at durationS or when the Recorder is full. */
+  onFrame(f: RecordedFrame): void {
     const s = this.s;
     if (!s?.recorder) return;
+    if (f.tS === null) {
+      s.recorder.push(f); // stored, but says nothing about progress
+      return;
+    }
     s.lastFrameAt = performance.now();
     if (f.tS <= s.durationS) s.lastTS = f.tS;
     if (f.tS <= s.durationS && s.recorder.push(f) === "full") this.end(null);

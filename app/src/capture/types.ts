@@ -14,6 +14,19 @@ export interface MpHand {
   mpLabel: "Left" | "Right";
   score: number;
   xy: Float32Array; // 42 values: normalised, unmirrored
+  // Depth estimates: stored for later, never used in a measurement. Absent in version 1 files.
+  z?: Float32Array; // 21 values: relative to the wrist
+  world?: Float32Array; // 63 values (x, y, z): metres, from the hand's centre
+}
+
+/** Every time the browser gave for a frame, as it gave it. */
+export type FrameTimes = Pick<FrameMeta, "now" | "mediaTime" | "presentedFrames" | "captureTime">;
+
+/** A video frame as it is stored: everything the tracker saw, before hands are labelled. */
+export interface RecordedFrame {
+  tS: number | null; // null: rejected by the clock (a repeated picture), so not searched for hands
+  times: FrameTimes | null; // null: from a version 1 file
+  hands: MpHand[];
 }
 
 export interface RawHand {
@@ -22,6 +35,7 @@ export interface RawHand {
   xy: Float32Array;
 }
 
+/** A frame as it is measured: at most one hand per label (see labelHands). */
 export interface CapturedFrame {
   tS: number;
   hands: RawHand[];

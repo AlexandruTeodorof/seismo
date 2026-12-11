@@ -1,4 +1,4 @@
-import { FilesetResolver, HandLandmarker } from "@mediapipe/tasks-vision";
+import { FilesetResolver, HandLandmarker, type HandLandmarkerResult } from "@mediapipe/tasks-vision";
 import { DetectClock } from "./detectClock";
 import type { MpHand } from "./types";
 
@@ -8,6 +8,25 @@ export interface Landmarker {
   gpuError: string | null;
   detect(source: HTMLVideoElement, tS: number): MpHand[];
   close(): void;
+}
+
+/** Every hand MediaPipe found, with its own label. */
+export function toMpHands(result: HandLandmarkerResult): MpHand[] {
+  const sides = result.handedness ?? result.handednesses ?? [];
+  const hands: MpHand[] = [];
+  result.landmarks.forEach((lm, i) => {
+    const cat = sides[i]?.[0];
+    if (!cat) return;
+    const world = result.worldLandmarks?.[i];
+    hands.push({
+      mpLabel: cat.categoryName === "Left" ? "Left" : "Right",
+      score: cat.score,
+      xy: Float32Array.from(lm.flatMap((p) => [p.x, p.y])),
+      z: Float32Array.from(lm, (p) => p.z),
+      ...(world && { world: Float32Array.from(world.flatMap((p) => [p.x, p.y, p.z])) }),
+    });
+  });
+  return hands;
 }
 
 export async function createLandmarker(): Promise<Landmarker> {
@@ -36,20 +55,7 @@ export async function createLandmarker(): Promise<Landmarker> {
     gpuError,
     detect(source, tS) {
       if (!source.videoWidth) return [];
-      const result = hl.detectForVideo(source, clock.ms(tS));
-      const sides = result.handedness ?? result.handednesses ?? [];
-      const hands: MpHand[] = [];
-      result.landmarks.forEach((lm, i) => {
-        const cat = sides[i]?.[0];
-        if (!cat) return;
-        const xy = new Float32Array(lm.length * 2);
-        lm.forEach((p, k) => {
-          xy[2 * k] = p.x;
-          xy[2 * k + 1] = p.y;
-        });
-        hands.push({ mpLabel: cat.categoryName === "Left" ? "Left" : "Right", score: cat.score, xy });
-      });
-      return hands;
+      return toMpHands(hl.detectForVideo(source, clock.ms(tS)));
     },
     close() {
       hl.close();

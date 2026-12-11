@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handSizeFrac, isWhole, labelHands, toHandFrames, userHandLabel } from "./hands";
+import { handSizeFrac, isWhole, labelFrame, labelHands, toHandFrames, userHandLabel } from "./hands";
 import type { CapturedFrame, MpHand } from "./types";
 
 const mk = (mpLabel: "Left" | "Right", score: number, x = 0.5, y = 0.25): MpHand => {
@@ -34,6 +34,15 @@ describe("labelHands", () => {
   it("sorts left before right", () => {
     const out = labelHands([mk("Right", 0.8), mk("Left", 0.7)], false);
     expect(out.map((h) => h.label)).toEqual(["left", "right"]);
+  });
+});
+
+describe("labelFrame", () => {
+  it("labels a recorded frame's hands, and skips a frame without a time", () => {
+    const hands = [mk("Right", 0.8)];
+    expect(labelFrame({ tS: 1, times: null, hands }, false)).toEqual({ tS: 1, hands: [{ label: "right", score: 0.8, xy: hands[0]!.xy }] });
+    expect(labelFrame({ tS: 1, times: null, hands }, true)!.hands[0]!.label).toBe("left");
+    expect(labelFrame({ tS: null, times: null, hands }, false)).toBeNull();
   });
 });
 

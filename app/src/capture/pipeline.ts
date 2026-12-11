@@ -1,11 +1,10 @@
 import { FrameClock } from "./clock";
-import { labelHands } from "./hands";
-import type { CapturedFrame, FrameMeta, MpHand } from "./types";
+import type { FrameMeta, FrameTimes, MpHand, RecordedFrame } from "./types";
 
 export interface PipelineDeps {
   detect: (tS: number) => MpHand[];
-  inputMirrored: boolean;
-  onFrame: (f: CapturedFrame) => void;
+  /** Every frame at the current size, including those the clock rejects. */
+  onFrame: (f: RecordedFrame) => void;
   onResize: (w: number, h: number) => void;
 }
 
@@ -14,6 +13,10 @@ export interface Pipeline {
   readonly clock: Pick<FrameClock, "source" | "fellBack">;
   onVideoFrame(m: FrameMeta): void;
   reset(): void;
+}
+
+function timesOf({ now, mediaTime, presentedFrames, captureTime }: FrameMeta): FrameTimes {
+  return { now, mediaTime, presentedFrames, captureTime };
 }
 
 export function createPipeline(deps: PipelineDeps): Pipeline {
@@ -35,9 +38,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
         return;
       }
       const tS = clock.next(m);
-      if (tS === null) return;
-      const hands = labelHands(deps.detect(tS), deps.inputMirrored);
-      deps.onFrame({ tS, hands });
+      deps.onFrame({ tS, times: timesOf(m), hands: tS === null ? [] : deps.detect(tS) });
     },
     reset() {
       clock = new FrameClock();
