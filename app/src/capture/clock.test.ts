@@ -98,11 +98,61 @@ describe("FrameClock", () => {
     expect(c.fellBack).toBe(false);
   });
 
-  it("returns null for a captureTime that does not advance", () => {
+  it("falls back to now without a jump when captureTime is stuck but frames are presented", () => {
     const c = new FrameClock();
     c.next(pm(0, 1, undefined, 500));
-    expect(c.next(pm(30, 2, undefined, 500))).toBeNull();
-    expect(c.next(pm(60, 3, undefined, 490))).toBeNull();
-    expect(c.next(pm(90, 4, undefined, 520))).toBeCloseTo(0.02, 9);
+    expect(c.next(pm(30, 2, undefined, 533))).toBeCloseTo(0.033, 9);
+    expect(c.next(pm(60, 3, undefined, 533))).toBeCloseTo(0.063, 9);
+    expect(c.next(pm(90, 4, undefined, 600))).toBeCloseTo(0.093, 9); // for good
+    expect(c.source).toBe("now");
+    expect(c.fellBack).toBe(true);
+  });
+
+  it("falls back to now when captureTime goes backwards", () => {
+    const c = new FrameClock();
+    c.next(pm(0, 1, undefined, 500));
+    expect(c.next(pm(30, 2, undefined, 490))).toBeCloseTo(0.03, 9);
+    expect(c.source).toBe("now");
+  });
+
+  it("falls back to now for good when captureTime disappears", () => {
+    const c = new FrameClock();
+    c.next(pm(0, 1, undefined, 500));
+    expect(c.next(pm(30, 2))).toBeCloseTo(0.03, 9);
+    expect(c.next(pm(60, 3, undefined, 600))).toBeCloseTo(0.06, 9);
+    expect(c.source).toBe("now");
+    expect(c.fellBack).toBe(true);
+  });
+
+  it("goes straight to now when mediaTime and captureTime are both stuck", () => {
+    const c = new FrameClock();
+    expect(c.next(pm(5000, 1, 7.0, 1000))).toBe(0);
+    expect(c.next(pm(5040, 2, 7.0, 1000))).toBeCloseTo(0.04, 9);
+    expect(c.next(pm(5080, 3, 7.0, 1000))).toBeCloseTo(0.08, 9);
+    expect(c.source).toBe("now");
+  });
+
+  it("starts on captureTime without a jump when it first appears at the switch", () => {
+    const c = new FrameClock();
+    c.next(pm(5000, 1, 7.0));
+    expect(c.next(pm(5040, 2, 7.0, 1040))).toBeCloseTo(0.04, 9);
+    expect(c.next(pm(5090, 3, 7.0, 1073))).toBeCloseTo(0.073, 9);
+    expect(c.source).toBe("captureTime");
+  });
+
+  it("drops a repeated captureTime when there is no presentedFrames", () => {
+    const c = new FrameClock();
+    const cm = (now: number, captureTime: number) => ({ now, captureTime, width: 720, height: 1280 });
+    c.next(cm(0, 500));
+    expect(c.next(cm(30, 500))).toBeNull();
+    expect(c.source).toBe("captureTime");
+  });
+
+  it("still drops a repeated presentedFrames after falling back", () => {
+    const c = new FrameClock();
+    c.next(pm(0, 1, 7.0));
+    c.next(pm(40, 2, 7.0));
+    expect(c.next(pm(60, 2, 7.0))).toBeNull();
+    expect(c.next(pm(80, 3, 7.0))).toBeCloseTo(0.08, 9);
   });
 });

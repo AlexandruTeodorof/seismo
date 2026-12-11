@@ -64,20 +64,32 @@ export class FrameClock {
       // mediaTime unusable (stuck, backwards or missing): switch for good, no time jump.
       this.src = fin(m.captureTime) ? "captureTime" : "now";
       this.fell = true;
-      return this.advance(m);
+      return this.advance(m, presentedAdvanced);
     }
 
-    return this.advance(m);
+    return this.advance(m, presentedAdvanced);
   }
 
-  /** Advance on the current captureTime / now source; null when it does not move forward. */
-  private advance(m: FrameMeta): number | null {
-    let deltaS: number;
-    if (this.src === "captureTime" && fin(m.captureTime) && this.lastCap !== undefined) {
-      deltaS = (m.captureTime - this.lastCap) / 1000;
-    } else {
-      deltaS = (m.now - this.lastNow) / 1000;
+  /** Advance on the captureTime / now source; null when time does not move forward. */
+  private advance(m: FrameMeta, presentedAdvanced: boolean): number | null {
+    if (this.src === "captureTime") {
+      const ct = m.captureTime;
+      if (fin(ct) && this.lastCap !== undefined) {
+        if (ct > this.lastCap) return this.add((ct - this.lastCap) / 1000, m);
+        // Without presentedFrames an equal captureTime is a duplicate frame.
+        if (!presentedAdvanced && ct === this.lastCap) return null;
+      }
+      // captureTime unusable (stuck, backwards or missing): switch for good, no time jump.
+      // With no earlier captureTime to compare (it first appeared now), bridge this frame on `now` and stay.
+      if (!fin(ct) || this.lastCap !== undefined) {
+        this.src = "now";
+        this.fell = true;
+      }
     }
+    return this.add((m.now - this.lastNow) / 1000, m);
+  }
+
+  private add(deltaS: number, m: FrameMeta): number | null {
     if (!(deltaS > 0)) return null;
     this.lastTS += deltaS;
     this.accept(m);
