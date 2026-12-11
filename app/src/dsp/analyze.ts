@@ -14,6 +14,7 @@ export interface SignalMetrics extends SpectralMetrics {
   variability: { sdHz: number; cv: number } | null;
   tsi: number | null;
   jerksPerMin: number;
+  slowRms: number; // RMS of SLOW_BAND: slow tremor or drift, not told apart
 }
 export interface FlexionMetrics {
   meanDeg: number;
@@ -40,6 +41,7 @@ const MIN_EFFECTIVE_FPS = 20;
 const MIN_FRAME_FPS = 1;
 const MAX_FRAME_FPS = 240;
 const MAX_SPAN_S = 600;
+const SLOW_BAND: [number, number] = [0.5, 2]; // Hz, just below the tremor band
 const MIN_SAMPLES = 256; // one 4 s Welch window at ANALYSIS_FS
 const fs = ANALYSIS_FS;
 
@@ -48,6 +50,12 @@ type Resampled = UniformSignal & { sourceFps: number };
 function uniform(t: Float64Array, x: Float64Array): Resampled {
   const c = cleanTimestamps(t, x);
   return resampleUniform(c.t, c.x, fs);
+}
+
+function rms(x: Float64Array): number {
+  let s = 0;
+  for (const v of x) s += v * v;
+  return Math.sqrt(s / x.length);
 }
 
 /** Tremor-band metrics of one resampled signal; `filtered` is the band-passed signal (for coherence). */
@@ -69,6 +77,7 @@ function signalMetrics(r: Resampled, sourceFps: number): { m: SignalMetrics; fil
       variability: v && { sdHz: v.sdHz, cv: v.cv },
       tsi,
       jerksPerMin: detectJerks(r, sourceFps).perMinute,
+      slowRms: rms(sosFiltfilt(butterBandpass(4, SLOW_BAND[0], SLOW_BAND[1], fs), r.x)),
     },
     filtered,
   };

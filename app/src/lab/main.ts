@@ -1,4 +1,5 @@
 // Capture lab: wires camera / video file, landmarker, pipeline, quality, cues, recording and analysis.
+import { calibrate, loadCalibration, type Calibration, type CalibrationError } from "../capture/calibration";
 import { cameraErrorMessage, openCamera } from "../capture/camera";
 import { FrameClock } from "../capture/clock";
 import type { Lang } from "../capture/cues";
@@ -28,6 +29,8 @@ const selLang = $<HTMLSelectElement>("lang");
 const selDuration = $<HTMLSelectElement>("duration");
 const btnRecord = $<HTMLButtonElement>("record");
 const selGuide = $<HTMLSelectElement>("guide");
+const btnCalibrate = $<HTMLButtonElement>("calibrate");
+const calibrationEl = $<HTMLDivElement>("calibration");
 const btnForce = $<HTMLButtonElement>("force");
 const btnStop = $<HTMLButtonElement>("stop");
 const btnExport = $<HTMLButtonElement>("export");
@@ -64,9 +67,11 @@ let lastSession: Session | null = null;
 let guide: PositionGuide | null = null; // waiting for the hand to reach the ghost, before the countdown
 let ghostMatched = false;
 let handLost = false;
+let photoTest = false; // the current step is a photo calibration
+let calibration: Calibration | null = null;
 
 const lang = () => selLang.value as Lang;
-const ghostHand = (): HandLabel | null => (selGuide.value === "off" ? null : (selGuide.value as HandLabel));
+const ghostHand = (): HandLabel | null => (photoTest ? null : selGuide.value === "off" ? null : (selGuide.value as HandLabel));
 const viewMode = () => selView.value as SessionMeta["viewMode"];
 const setMessage = (text: string) => (messageEl.textContent = text);
 
@@ -130,10 +135,10 @@ function guideFrame(hands: RawHand[]): void {
   }
 }
 
-function startStep(): void {
+function startStep(durationS = Number(selDuration.value)): void {
   guide = null;
   handLost = false;
-  step.start(Number(selDuration.value), lang());
+  step.start(durationS, lang());
   updateButtons();
 }
 
@@ -196,6 +201,8 @@ const step = new StepRunner({
     clock: "mediaTime",
     viewMode: ghostHand() ? "outline" : viewMode(),
     guide: ghostHand() ?? undefined,
+    photoTest: photoTest || undefined,
+    calibration: photoTest ? undefined : (calibration ?? undefined),
     userAgent: navigator.userAgent,
     aborted: null,
     plannedDurationS: durationS,
@@ -208,6 +215,7 @@ const step = new StepRunner({
   }),
   end(session, reason) {
     ghostMatched = false;
+    photoTest = false;
     updateButtons();
     if (reason !== null) cueEl.textContent = "";
     if (!session) {
@@ -223,11 +231,14 @@ const step = new StepRunner({
 
 // ---- analysis worker ----
 const worker = new Worker(new URL("../capture/analysis.worker.ts", import.meta.url), { type: "module" });
-const pending: Session["meta"][] = []; // the worker answers in order
+const pending: Session[] = []; // the worker answers in order
 worker.onmessage = (e: MessageEvent<{ result?: SessionAnalysis; error?: string }>) => {
-  const meta = pending.shift();
+  const session = pending.shift();
   if (e.data.error !== undefined) resultsEl.textContent = `Analysis failed: ${e.data.error}`;
-  else if (e.data.result && meta) renderResults(resultsEl, e.data.result, meta);
+  else if (e.data.result && session) {
+    if (session.meta.photoTest) finishCalibration(session, e.data.result);
+    renderResults(resultsEl, e.data.result, session);
+  }
 };
 worker.onerror = (e) => {
   pending.length = 0;
@@ -235,10 +246,49 @@ worker.onerror = (e) => {
 };
 
 function analyse(session: Session): void {
-  pending.push(session.meta);
+  pending.push(session);
   resultsEl.textContent = "Analysing…";
   worker.postMessage({ session });
 }
+
+// ---- photo calibration: kept on this device ----
+const CALIBRATION_KEY = "seismo-calibration";
+const CALIBRATION_HELP =
+  "Show the camera a still photo of a hand, as large as your real hand, in the same light. Do not use a real hand.";
+const CALIBRATION_ERROR: Record<CalibrationError, string> = {
+  moved: "Not calibrated: the hand moved. Use a photo, keep the phone still and do not touch anything.",
+  two_hands: "Not calibrated: use a photo with only one hand in view.",
+  bad_recording: "Not calibrated: the photo test was not complete, or the hand was not tracked well enough.",
+};
+
+function showCalibration(): void {
+  calibrationEl.textContent = calibration
+    ? `Calibrated ${new Date(calibration.createdAt).toLocaleString()}. Repeat if the light, phone or position changes. ${CALIBRATION_HELP}`
+    : `Not calibrated. ${CALIBRATION_HELP}`;
+}
+
+function finishCalibration(session: Session, result: SessionAnalysis): void {
+  const c = calibrate(session, result);
+  if (typeof c === "string") {
+    setMessage(CALIBRATION_ERROR[c]);
+    return;
+  }
+  calibration = c;
+  showCalibration();
+  try {
+    localStorage.setItem(CALIBRATION_KEY, JSON.stringify(c));
+    setMessage("Calibration saved.");
+  } catch {
+    setMessage("Calibrated, but it could not be saved: it will be lost when this page closes.");
+  }
+}
+
+try {
+  calibration = loadCalibration(localStorage.getItem(CALIBRATION_KEY));
+} catch {
+  // storage is blocked: calibrate again in this visit
+}
+showCalibration();
 
 // ---- sources ----
 function warmVoices(): void {
@@ -422,6 +472,7 @@ function updateButtons(): void {
   btnCamera.disabled = busy;
   fileInput.disabled = busy;
   btnRecord.disabled = busy || !landmarker || !stopLoop || step.active || guide !== null;
+  btnCalibrate.disabled = btnRecord.disabled;
   btnStop.disabled = !step.active && !guide;
   selGuide.disabled = step.active || guide !== null;
   if (!guide) btnForce.hidden = true;
@@ -441,6 +492,14 @@ btnRecord.addEventListener("click", () => {
   guide = new PositionGuide(hand, nowS());
   updateButtons();
   cueEl.scrollIntoView({ block: "start" }); // bring the instruction and the picture into view
+});
+btnCalibrate.addEventListener("click", () => {
+  unlockSpeech();
+  warmVoices();
+  if (!landmarker || step.active || guide) return;
+  setMessage("");
+  photoTest = true;
+  startStep(30);
 });
 btnForce.addEventListener("click", () => {
   if (guide) startStep();

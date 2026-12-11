@@ -55,6 +55,16 @@ function nanPaths(v: unknown, path = "$", out: string[] = []): string[] {
 }
 
 describe("analyzeHand", () => {
+  it("measures slow movement (0.5-2 Hz) apart from tremor", () => {
+    const at = (hz: number) =>
+      ok(analyzeHand(record(30, 30, (t, p) => shift(p, 12, 0, 0.05 * HAND * Math.sin(2 * Math.PI * hz * t))))).fingers.middle.tip!;
+    const rms = 0.05 / Math.SQRT2;
+    expect(Math.abs(at(1).slowRms - rms) / rms).toBeLessThan(0.05);
+    expect(at(1).rmsAmplitude).toBeLessThan(rms * 0.1);
+    expect(at(5).slowRms).toBeLessThan(rms * 0.05);
+    expect(at(0.1).slowRms).toBeLessThan(rms * 0.1);
+  });
+
   it("middle fingertip 5 Hz tremor: peak, amplitude, and isolation from other fingers", () => {
     const r = ok(analyzeHand(record(30, 60, middleTremor)));
     const mid = r.fingers.middle.tip!;

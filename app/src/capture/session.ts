@@ -1,3 +1,4 @@
+import type { Calibration } from "./calibration";
 import type { CapturedFrame, ClockSource, HandLabel } from "./types";
 
 export const MAX_RECORDING_S = 600; // matches analyzeHand's span limit
@@ -18,6 +19,8 @@ export interface SessionMeta {
   clock: ClockSource;
   viewMode: "mirror" | "outline";
   guide?: HandLabel; // ghost-hand guide used: this hand asked for, live picture and skeleton hidden while recording
+  photoTest?: true; // a photo calibration, not a scan
+  calibration?: Calibration; // the calibration in use when this was recorded
   userAgent: string;
   aborted: null | "hidden" | "resized" | "cap" | "stopped_early" | "stalled";
   plannedDurationS: number | null;
