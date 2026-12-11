@@ -2,6 +2,8 @@
 import { cameraErrorMessage, openCamera } from "../capture/camera";
 import { FrameClock } from "../capture/clock";
 import type { Lang } from "../capture/cues";
+import { GUIDE_TEXT, PositionGuide } from "../capture/ghost";
+import { drawGhost, drawGhostOnly, drawOwnView } from "../capture/ghostDraw";
 import { createLandmarker, type Landmarker } from "../capture/landmarker";
 import { startFrameLoop } from "../capture/loop";
 import { drawOverlay } from "../capture/overlay";
@@ -9,7 +11,7 @@ import { createPipeline } from "../capture/pipeline";
 import { FrameCountMeter, meanLuma, RateMeter } from "../capture/quality";
 import type { Session, SessionMeta } from "../capture/session";
 import { speak, unlockSpeech } from "../capture/speech";
-import type { CapturedFrame, FrameMeta, RawHand } from "../capture/types";
+import type { CapturedFrame, FrameMeta, HandLabel, RawHand } from "../capture/types";
 import { ALGORITHM_VERSION } from "../dsp/types";
 import { downloadSession, renderResults, type SessionAnalysis } from "./results";
 import { formatStatus, HandQualityBuffers } from "./status";
@@ -25,6 +27,9 @@ const selView = $<HTMLSelectElement>("view");
 const selLang = $<HTMLSelectElement>("lang");
 const selDuration = $<HTMLSelectElement>("duration");
 const btnRecord = $<HTMLButtonElement>("record");
+const selGuide = $<HTMLSelectElement>("guide");
+const btnForce = $<HTMLButtonElement>("force");
+const poseEl = $<HTMLCanvasElement>("pose");
 const btnStop = $<HTMLButtonElement>("stop");
 const btnExport = $<HTMLButtonElement>("export");
 const cueEl = $<HTMLDivElement>("cue");
@@ -57,7 +62,11 @@ let luma: number | null = null;
 let lastHands: RawHand[] = [];
 const quality = new HandQualityBuffers();
 let lastSession: Session | null = null;
+let guide: PositionGuide | null = null; // waiting for the hand to reach the ghost, before the countdown
+let ghostMatched = false;
+let handLost = false;
 
+const ghostHand = (): HandLabel | null => (selGuide.value === "off" ? null : (selGuide.value as HandLabel));
 const viewMode = () => selView.value as SessionMeta["viewMode"];
 const setMessage = (text: string) => (messageEl.textContent = text);
 
@@ -102,10 +111,44 @@ function handleFrame(f: CapturedFrame): void {
   if (dims) quality.push(f, dims.w / dims.h, nowS());
   if (step.recording && !recordedDims && dims) recordedDims = { ...dims }; // a later change aborts "resized"
   step.onFrame(f);
+  guideFrame(f.hands);
   draw();
 }
 
+// ---- ghost hand guide ----
+function guideFrame(hands: RawHand[]): void {
+  if (!dims) return;
+  if (guide) {
+    const s = guide.update(hands, dims.w / dims.h, nowS());
+    ghostMatched = s.matched;
+    cueEl.textContent = GUIDE_TEXT[selLang.value as Lang][s.hint](guide.hand);
+    if (s.ready) startStep();
+  } else if (step.recording && ghostHand()) {
+    const lost = hands.length === 0;
+    if (lost !== handLost) cueEl.textContent = lost ? GUIDE_TEXT[selLang.value as Lang].lost(ghostHand()!) : "";
+    handLost = lost;
+  }
+}
+
+function startStep(): void {
+  guide = null;
+  handLost = false;
+  step.start(Number(selDuration.value), selLang.value as Lang);
+  updateButtons();
+}
+
+/** Ends the positioning phase without recording; true if there was one. */
+function cancelGuide(): boolean {
+  if (!guide) return false;
+  guide = null;
+  ghostMatched = false;
+  cueEl.textContent = "";
+  updateButtons();
+  return true;
+}
+
 function handleResize(w: number, h: number): void {
+  cancelGuide();
   if (step.active) step.stop("resized");
   else setMessage(`Video size changed to ${w}x${h}.`);
   resetTracking(); // keep live tracking going at the new size (also resets the mirror clock)
@@ -116,7 +159,13 @@ function draw(): void {
     canvas.width = dims.w;
     canvas.height = dims.h;
   }
+  const hand = ghostHand();
+  if (hand && step.recording) {
+    drawGhostOnly(ctx, hand);
+    return;
+  }
   drawOverlay(ctx, lastHands, viewMode(), step.countdown);
+  if (hand && stopLoop) drawGhost(ctx, hand, ghostMatched || step.active);
 }
 
 // ---- recording step ----
@@ -144,7 +193,7 @@ const step = new StepRunner({
     inferenceFps: null,
     delegate: landmarker?.delegate ?? "CPU",
     clock: "mediaTime",
-    viewMode: viewMode(),
+    viewMode: ghostHand() ? "outline" : viewMode(), // the ghost hides the live picture too
     userAgent: navigator.userAgent,
     aborted: null,
     plannedDurationS: durationS,
@@ -156,6 +205,7 @@ const step = new StepRunner({
     clock: clock.source,
   }),
   end(session, reason) {
+    ghostMatched = false;
     updateButtons();
     if (reason !== null) cueEl.textContent = "";
     if (!session) {
@@ -235,6 +285,7 @@ function releaseWake(): void {
 }
 
 function stopSource(): void {
+  cancelGuide();
   step.stop("stopped_early");
   releaseWake();
   stopLoop?.();
@@ -266,6 +317,7 @@ function stopSource(): void {
 function cameraLost(text: string): void {
   const wasRecording = step.recording;
   const wasActive = step.active;
+  cancelGuide();
   step.stop("stalled");
   setMessage([text, wasRecording ? END_TEXT.stalled : wasActive ? END_TEXT.cancelled : ""].join(" ").trim());
 }
@@ -367,27 +419,49 @@ fileInput.addEventListener("change", () => {
 function updateButtons(): void {
   btnCamera.disabled = busy;
   fileInput.disabled = busy;
-  btnRecord.disabled = busy || !landmarker || !stopLoop || step.active;
-  btnStop.disabled = !step.active;
+  btnRecord.disabled = busy || !landmarker || !stopLoop || step.active || guide !== null;
+  btnStop.disabled = !step.active && !guide;
+  selGuide.disabled = step.active || guide !== null;
+  const hand = ghostHand();
+  poseEl.hidden = !hand || !stopLoop || step.active;
+  if (hand && !poseEl.hidden) drawOwnView(poseEl, hand);
+  if (!guide) btnForce.hidden = true;
   btnExport.disabled = lastSession === null;
 }
 
 btnRecord.addEventListener("click", () => {
   unlockSpeech();
   warmVoices();
-  if (!landmarker || step.active) return;
+  if (!landmarker || step.active || guide) return;
   setMessage("");
-  step.start(Number(selDuration.value), selLang.value as Lang);
+  const hand = ghostHand();
+  if (!hand) {
+    startStep();
+    return;
+  }
+  guide = new PositionGuide(hand, nowS());
   updateButtons();
+  cueEl.scrollIntoView({ block: "start" }); // bring the instruction and the picture into view
 });
-btnStop.addEventListener("click", () => step.stop("stopped_early"));
+btnForce.addEventListener("click", () => {
+  if (guide) startStep();
+});
+btnStop.addEventListener("click", () => {
+  if (!cancelGuide()) step.stop("stopped_early");
+});
+selGuide.addEventListener("change", () => {
+  updateButtons();
+  draw();
+});
 btnExport.addEventListener("click", () => {
   if (lastSession) downloadSession(lastSession);
 });
 selView.addEventListener("change", draw);
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") step.stop("hidden");
-  else requestWake();
+  if (document.visibilityState === "hidden") {
+    cancelGuide();
+    step.stop("hidden");
+  } else requestWake();
 });
 
 // ---- live status, every 500 ms ----
@@ -403,6 +477,7 @@ function sampleLuma(): void {
 
 setInterval(() => {
   sampleLuma();
+  if (guide?.canForce(nowS())) btnForce.hidden = false;
   statusEl.textContent = formatStatus({
     source: stopLoop ? `${source}${facingMode ? ` (facing ${facingMode})` : ""}` : "none",
     videoW: dims?.w ?? video.videoWidth,
