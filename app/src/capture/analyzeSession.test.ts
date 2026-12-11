@@ -41,6 +41,18 @@ describe("analyzeSession, one hand asked for", () => {
     expect(analyzeSession(s).right).toEqual({ reason: "wrong_hand" });
   });
 
+  it("is invalid when both hands carry its label", () => {
+    const s = asked("right");
+    for (const f of s.frames) f.hands.push({ mpLabel: "Right", score: 0.8, xy: f.hands[0]!.xy.map((v, i) => (i % 2 ? v : v - 0.3)) });
+    expect(analyzeSession(s).right).toEqual({ reason: "wrong_hand" });
+  });
+
+  it("does not measure the same hand, seen twice, as the other one", () => {
+    const s = asked("right");
+    for (const f of s.frames) f.hands.push({ mpLabel: "Left", score: 0.8, xy: f.hands[0]!.xy.map((v) => v + 0.01) });
+    expect(analyzeSession(s)).toMatchObject({ left: null, right: analyzeSession(record(false)).right! });
+  });
+
   it("is invalid when only the other hand was seen", () => {
     expect(analyzeSession(asked("left")).left).toEqual({ reason: "wrong_hand" });
   });

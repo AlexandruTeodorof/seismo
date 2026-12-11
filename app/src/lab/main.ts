@@ -3,9 +3,10 @@ import type { SessionAnalysis } from "../capture/analyzeSession";
 import { cameraErrorMessage } from "../capture/camera";
 import { CameraSession, type CameraError } from "../capture/cameraSession";
 import type { Lang } from "../capture/cues";
+import { HandWatch } from "../capture/follow";
 import { GUIDE_TEXT, PositionGuide } from "../capture/ghost";
 import { drawGhost } from "../capture/ghostDraw";
-import { isWhole, labelFrame } from "../capture/hands";
+import { labelFrame } from "../capture/hands";
 import { drawOverlay } from "../capture/overlay";
 import { meanLuma } from "../capture/quality";
 import { keepForExport, type Session, type SessionMeta } from "../capture/session";
@@ -48,6 +49,7 @@ const quality = new HandQualityBuffers();
 let lastSession: Session | null = null;
 let guide: PositionGuide | null = null; // waiting for the hand to reach the ghost, before the countdown
 let ghostMatched = false;
+let watch: HandWatch | null = null; // while recording with the ghost hand
 let handLost = false;
 
 const lang = () => selLang.value as Lang;
@@ -105,12 +107,12 @@ function handleFrame(f: RecordedFrame): void {
   if (!live) return;
   lastHands = live.hands;
   if (dims) quality.push(live, dims.w / dims.h, nowS());
-  guideFrame(live.hands);
+  guideFrame(f, live.hands);
   draw();
 }
 
 // ---- ghost hand guide ----
-function guideFrame(hands: RawHand[]): void {
+function guideFrame(f: RecordedFrame, hands: RawHand[]): void {
   const dims = camera.dims;
   if (!dims) return;
   if (guide) {
@@ -118,8 +120,8 @@ function guideFrame(hands: RawHand[]): void {
     ghostMatched = s.matched;
     cueEl.textContent = GUIDE_TEXT[lang()][s.hint](guide.hand);
     if (s.ready) startStep();
-  } else if (step.recording && ghostHand()) {
-    const lost = !hands.some((h) => h.label === ghostHand() && isWhole(h.xy));
+  } else if (step.recording && watch) {
+    const lost = watch.update(f, dims.w / dims.h);
     if (lost !== handLost) cueEl.textContent = lost ? GUIDE_TEXT[lang()].lost(ghostHand()!) : "";
     handLost = lost;
   }
@@ -176,6 +178,8 @@ const step = new StepRunner({
     camera.resetTracking();
     quality.clear();
     recordedDims = null;
+    const hand = ghostHand();
+    watch = hand && new HandWatch(hand, camera.inputMirrored);
   },
   meta: (durationS) => ({
     format: "seismo-landmarks",

@@ -10,6 +10,10 @@ export function userHandLabel(mpLabel: "Left" | "Right", inputMirrored: boolean)
 /** Two detections with wrists this close (normalised units) are the same hand seen twice. */
 const SAME_HAND = 0.05;
 
+export function isSameHand(a: MpHand, b: MpHand): boolean {
+  return Math.hypot(a.xy[0]! - b.xy[0]!, a.xy[1]! - b.xy[1]!) <= SAME_HAND;
+}
+
 /**
  * At most one hand per label, left before right. Of one hand detected twice, the higher score wins.
  * A label given to two separate hands is dropped: picking one could jump from hand to hand between
@@ -21,7 +25,7 @@ export function labelHands(hands: MpHand[], inputMirrored: boolean): RawHand[] {
     const same = hands.filter((h) => userHandLabel(h.mpLabel, inputMirrored) === label).sort((a, b) => b.score - a.score);
     const best = same[0];
     if (!best) continue;
-    const separate = same.some((h) => Math.hypot(h.xy[0]! - best.xy[0]!, h.xy[1]! - best.xy[1]!) > SAME_HAND);
+    const separate = same.some((h) => !isSameHand(h, best));
     if (!separate) out.push({ label, score: best.score, xy: best.xy });
   }
   return out;

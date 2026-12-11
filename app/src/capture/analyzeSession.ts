@@ -1,6 +1,6 @@
 import { analyzeHand, type HandMetrics, type Insufficient } from "../dsp/analyze";
 import type { LandmarkFrame } from "../dsp/landmarks";
-import { followHand, mostlyOtherLabel } from "./follow";
+import { followHand, unclearHand } from "./follow";
 import { labelFrame, toHandFrames } from "./hands";
 import { COMPARISON_WINDOW, coversWindow, type Session, type SessionMeta } from "./session";
 import type { CapturedFrame, HandLabel, RecordedFrame } from "./types";
@@ -37,7 +37,7 @@ export function analyzeSession(s: Session): SessionAnalysis {
   const asked = (): HandResult => {
     if (complete) {
       const seen = s.frames.some((f) => f.hands.length > 0);
-      const wrong = followed.every((f) => f.hand === null) ? seen : mostlyOtherLabel(followed.filter(isInWindow));
+      const wrong = followed.every((f) => f.hand === null) ? seen : unclearHand(followed.filter(isInWindow));
       if (wrong) return { reason: "wrong_hand" };
     }
     return measure(followed.map(({ tS, hand }) => ({ tS, hands: hand ? [{ label: guide, score: hand.score, xy: hand.xy }] : [] })), guide);
