@@ -73,16 +73,53 @@ describe("session file", () => {
 });
 
 describe("keepForExport", () => {
-  const s = (aborted: SessionMeta["aborted"]): Session => ({ meta: { ...testMeta(), aborted }, frames: [] });
-  it("does not let a stopped recording replace a complete one", () => {
-    const good = s(null);
-    expect(keepForExport(good, s("stopped_early"))).toBe(good);
+  const s = (lastS: number, aborted: SessionMeta["aborted"] = null): Session => ({
+    meta: { ...testMeta(), aborted },
+    frames: [{ tS: lastS, times: null, hands: [] }],
   });
-  it("otherwise keeps the newest", () => {
-    const next = s(null), stopped = s("hidden");
-    expect(keepForExport(s(null), next)).toBe(next);
-    expect(keepForExport(s("stalled"), next)).toBe(next);
-    expect(keepForExport(s("stalled"), stopped)).toBe(stopped);
-    expect(keepForExport(null, stopped)).toBe(stopped);
+  it("does not let a recording too short to measure replace one that can be", () => {
+    const good = s(30);
+    expect(keepForExport(good, s(29.4, "stopped_early"))).toBe(good);
+    const stoppedLate = s(40, "stopped_early");
+    expect(keepForExport(stoppedLate, s(5, "hidden"))).toBe(stoppedLate);
+  });
+  it("otherwise keeps the newest, even if it was stopped", () => {
+    const next = s(30), late = s(40, "stopped_early"), short = s(5, "hidden");
+    expect(keepForExport(s(30), next)).toBe(next);
+    expect(keepForExport(s(60), late)).toBe(late);
+    expect(keepForExport(s(3, "stalled"), short)).toBe(short);
+    expect(keepForExport(null, short)).toBe(short);
+  });
+});
+
+describe("parseSession, damaged files", () => {
+  const good = () => {
+    const rec = new Recorder(testMeta());
+    const xy = new Float32Array(42).fill(0.5);
+    rec.push({ tS: 0, times: null, hands: [{ mpLabel: "Left", score: 0.9, xy, z: new Float32Array(21), world: new Float32Array(63) }] });
+    return JSON.parse(serializeSession(rec.finish()));
+  };
+  const cases: [string, (f: any) => void][] = [
+    ["too few points", (f) => f.frames[0].hands[0].xy.pop()],
+    ["too few depths", (f) => f.frames[0].hands[0].z.pop()],
+    ["a point that is not a number", (f) => (f.frames[0].hands[0].xy[3] = "x")],
+    ["an unknown label", (f) => (f.frames[0].hands[0].mpLabel = "Middle")],
+    ["a missing time", (f) => delete f.frames[0].tS],
+    ["missing hands", (f) => delete f.frames[0].hands],
+    ["a picture without size", (f) => (f.meta.imageHeight = 0)],
+    ["no word on whether it was aborted", (f) => delete f.meta.aborted],
+  ];
+  it("opens the intact one", () => expect(() => parseSession(JSON.stringify(good()))).not.toThrow());
+  for (const [name, damage] of cases) {
+    it(`refuses ${name}`, () => {
+      const f = good();
+      damage(f);
+      expect(() => parseSession(JSON.stringify(f))).toThrow("damaged Seismo landmarks file");
+    });
+  }
+  it("reads a point that was never a number back as one, not as zero", () => {
+    const f = good();
+    f.frames[0].hands[0].xy[3] = null; // how JSON stores NaN
+    expect(parseSession(JSON.stringify(f)).frames[0]!.hands[0]!.xy[3]).toBeNaN();
   });
 });

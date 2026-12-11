@@ -30,6 +30,7 @@ Build one stage at a time, with tests, and ask the founder before starting the n
 ```
 app/        Vite + TypeScript. app/src/dsp = Stage 1 signal core (public entry: analyzeHand in analyze.ts)
             app/src/capture = Stage 2 camera, MediaPipe landmarker, frame loop, quality, session recording, analysis worker
+            app/src/store = saved scans (IndexedDB via Dexie) and the backup file; not used by a page yet
             app/src/lab = capture lab page (app/index.html) for device checks
 analysis/   Python (numpy, scipy, pytest): independent SciPy reference; make_fixtures.py writes the fixtures
 fixtures/   reference/ = JSON produced by analysis/, read by the TS tests

@@ -2,11 +2,8 @@ import { analyzeHand, type HandMetrics, type Insufficient } from "../dsp/analyze
 import type { LandmarkFrame } from "../dsp/landmarks";
 import { followHand, mostlyOtherLabel } from "./follow";
 import { labelFrame, toHandFrames } from "./hands";
-import type { Session, SessionMeta } from "./session";
+import { COMPARISON_WINDOW, coversWindow, type Session, type SessionMeta } from "./session";
 import type { CapturedFrame, HandLabel, RecordedFrame } from "./types";
-
-/** Every recording is measured over these seconds, so recordings of different lengths compare. */
-export const COMPARISON_WINDOW = { startS: 2, endS: 29.5 } as const;
 
 /** Why a hand wasn't measured: the window isn't fully recorded, or it was probably the other hand. */
 export type Unusable = { reason: "incomplete" | "wrong_hand" };
@@ -21,7 +18,7 @@ export interface SessionAnalysis {
 export function analyzeSession(s: Session): SessionAnalysis {
   const { imageWidth, imageHeight, inputMirrored, guide, aborted } = s.meta;
   const aspect = imageWidth / imageHeight;
-  const complete = s.frames.some((f) => f.tS !== null && f.tS >= COMPARISON_WINDOW.endS);
+  const complete = coversWindow(s);
 
   const measure = (frames: CapturedFrame[], label: HandLabel): HandResult => {
     if (!frames.some((f) => f.hands.some((h) => h.label === label))) return null;

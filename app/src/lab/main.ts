@@ -216,7 +216,7 @@ const step = new StepRunner({
     }
     lastSession = keepForExport(lastSession, session);
     if (session.meta.aborted !== null) {
-      const kept = lastSession === session ? "" : " Export still saves your last complete recording.";
+      const kept = lastSession === session ? "" : " Export still saves your last recording that was long enough to measure.";
       setMessage(END_TEXT[session.meta.aborted] + kept);
     }
     updateButtons();

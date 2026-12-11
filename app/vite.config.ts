@@ -14,6 +14,8 @@ export default defineConfig(({ mode }) => ({
   plugins: [noMediapipeTelemetry(), ...(mode === "lan" ? [basicSsl()] : [])],
   // Pre-bundling would bypass the plugin's transform in dev; tasks-vision is a single ESM file anyway.
   optimizeDeps: { exclude: ["@mediapipe/tasks-vision"] },
+  // stored with each scan
+  define: { "import.meta.env.VITE_APP_VERSION": JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "dev") },
   worker: { format: "es" },
   server: { headers: securityHeaders },
   preview: { headers: securityHeaders },
