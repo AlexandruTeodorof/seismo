@@ -8,7 +8,7 @@ function setup(hands: MpHand[] = []) {
   const detect = vi.fn((_tS: number) => hands);
   const frames: CapturedFrame[] = [];
   const onResize = vi.fn();
-  const p = createPipeline({ detect, inputMirrored: true, onFrame: (f) => frames.push(f), onResize });
+  const p = createPipeline({ detect, inputMirrored: false, onFrame: (f) => frames.push(f), onResize });
   return { detect, frames, onResize, p };
 }
 

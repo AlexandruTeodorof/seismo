@@ -12,23 +12,23 @@ const mk = (mpLabel: "Left" | "Right", score: number, x = 0.5, y = 0.25): MpHand
 };
 
 describe("userHandLabel", () => {
-  it("swaps labels when the input is not mirrored", () => {
-    expect(userHandLabel("Left", false)).toBe("right");
-    expect(userHandLabel("Right", false)).toBe("left");
-    expect(userHandLabel("Left", true)).toBe("left");
-    expect(userHandLabel("Right", true)).toBe("right");
+  it("keeps MediaPipe's label unless the input is mirrored", () => {
+    expect(userHandLabel("Left", false)).toBe("left");
+    expect(userHandLabel("Right", false)).toBe("right");
+    expect(userHandLabel("Left", true)).toBe("right");
+    expect(userHandLabel("Right", true)).toBe("left");
   });
 });
 
 describe("labelHands", () => {
   it('keeps the higher-scoring of two "Left" hands', () => {
-    const out = labelHands([mk("Left", 0.6), mk("Left", 0.9)], true);
+    const out = labelHands([mk("Left", 0.6), mk("Left", 0.9)], false);
     expect(out).toHaveLength(1);
     expect(out[0]!.score).toBe(0.9);
     expect(out[0]!.label).toBe("left");
   });
   it("sorts left before right", () => {
-    const out = labelHands([mk("Right", 0.8), mk("Left", 0.7)], true);
+    const out = labelHands([mk("Right", 0.8), mk("Left", 0.7)], false);
     expect(out.map((h) => h.label)).toEqual(["left", "right"]);
   });
 });

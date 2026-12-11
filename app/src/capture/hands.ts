@@ -1,10 +1,10 @@
 import type { LandmarkFrame } from "../dsp/landmarks";
 import type { CapturedFrame, HandLabel, MpHand, RawHand } from "./types";
 
-/** MediaPipe assumes a mirrored selfie image; with unmirrored input its labels are swapped. */
+/** MediaPipe labels the subject's own hand in an unmirrored image; mirrored input swaps its labels. */
 export function userHandLabel(mpLabel: "Left" | "Right", inputMirrored: boolean): HandLabel {
   const left = mpLabel === "Left";
-  return left === inputMirrored ? "left" : "right";
+  return left !== inputMirrored ? "left" : "right";
 }
 
 /** At most one hand per label (higher score wins), left before right. */
