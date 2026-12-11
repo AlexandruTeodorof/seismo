@@ -1,18 +1,15 @@
-// Capture lab: wires camera / video file, landmarker, pipeline, quality, cues, recording and analysis.
-import { cameraErrorMessage, openCamera } from "../capture/camera";
-import { FrameClock } from "../capture/clock";
+// Capture lab: wires the camera session, quality, ghost hand, cues, recording and analysis.
+import { cameraErrorMessage } from "../capture/camera";
+import { CameraSession, type CameraError } from "../capture/cameraSession";
 import type { Lang } from "../capture/cues";
 import { GUIDE_TEXT, PositionGuide } from "../capture/ghost";
 import { drawGhost } from "../capture/ghostDraw";
 import { isWhole } from "../capture/hands";
-import { createLandmarker, type Landmarker } from "../capture/landmarker";
-import { startFrameLoop } from "../capture/loop";
 import { drawOverlay } from "../capture/overlay";
-import { createPipeline } from "../capture/pipeline";
-import { FrameCountMeter, meanLuma, RateMeter } from "../capture/quality";
+import { meanLuma } from "../capture/quality";
 import { keepForExport, type Session, type SessionMeta } from "../capture/session";
 import { speak, unlockSpeech } from "../capture/speech";
-import type { CapturedFrame, FrameMeta, HandLabel, RawHand } from "../capture/types";
+import type { CapturedFrame, HandLabel, RawHand } from "../capture/types";
 import { ALGORITHM_VERSION } from "../dsp/types";
 import { downloadSession, renderResults, type SessionAnalysis } from "./results";
 import { formatStatus, HandQualityBuffers } from "./status";
@@ -42,21 +39,7 @@ lumaCanvas.width = 64;
 lumaCanvas.height = 36;
 const lumaCtx = lumaCanvas.getContext("2d", { willReadFrequently: true });
 
-// ---- source and tracking state ----
-let landmarker: Landmarker | null = null;
-let stopLoop: (() => void) | null = null;
-let stream: MediaStream | null = null;
-let objectUrl: string | null = null;
-let source: SessionMeta["source"] = "camera";
-let facingMode: string | null = null;
-let reportedFps: number | null = null;
-let callbackMeter = new RateMeter(); // loop callbacks: equals inference rate when inference is the bottleneck
-let presentedMeter = new FrameCountMeter(); // rVFC presentedFrames: the camera's own rate
-let hasPresented = false;
-let inferMeter = new RateMeter();
-let clock = new FrameClock(); // mirrors the pipeline's clock (same frames, same resets) for status and meta
-let dims: { w: number; h: number } | null = null;
-let lastVideoFrameS: number | null = null; // performance.now() s of the newest video frame
+// ---- state ----
 let recordedDims: { w: number; h: number } | null = null; // size of the step's first recorded frame
 let luma: number | null = null;
 let lastHands: RawHand[] = [];
@@ -69,45 +52,52 @@ let handLost = false;
 const lang = () => selLang.value as Lang;
 const ghostHand = (): HandLabel | null => (selGuide.value === "off" ? null : (selGuide.value as HandLabel));
 const viewMode = () => selView.value as SessionMeta["viewMode"];
-const setMessage = (text: string) => (messageEl.textContent = text);
-
-const pipeline = createPipeline({
-  inputMirrored: false, // camera and file frames are raw (unmirrored)
-  detect: (tS) => {
-    if (!landmarker) return [];
-    const hands = landmarker.detect(video, tS);
-    inferMeter.tick(nowS());
-    return hands;
-  },
-  onFrame: handleFrame,
-  onResize: handleResize,
-});
+let message = "";
+let cameraNotice = ""; // while the camera is lost; kept apart so its return doesn't clear the message
+function showText(): void {
+  messageEl.textContent = [cameraNotice, message].filter(Boolean).join(" ");
+}
+function setMessage(text: string): void {
+  message = text;
+  showText();
+}
+function setCameraNotice(text: string): void {
+  cameraNotice = text;
+  showText();
+}
 
 const nowS = () => performance.now() / 1000;
 
-/** Camera fps from presented frames; falls back to the callback rate where presentedFrames is unavailable. */
-function cameraFps(): { fps: number; fromCallbacks: boolean } {
-  const t = nowS();
-  return hasPresented ? { fps: presentedMeter.rate(t), fromCallbacks: false } : { fps: callbackMeter.rate(t), fromCallbacks: true };
-}
+// ---- camera ----
+const camera = new CameraSession(video, {
+  onFrame: handleFrame,
+  onResize: handleResize,
+  onStop() {
+    cancelGuide();
+    step.stop("stopped_early");
+    quality.clear();
+    lastHands = [];
+    setCameraNotice("");
+  },
+  onLost(reason) {
+    cancelGuide();
+    step.stop("stalled"); // its end hook says what happened to the recording
+    setCameraNotice(reason === "interrupted" ? "The camera was interrupted." : "The camera stopped.");
+  },
+  onRestored: () => setCameraNotice(""),
+  onError: (e) => setMessage(errorText(e)),
+  onChange: updateButtons,
+});
 
-function resetTracking(): void {
-  pipeline.reset();
-  clock = new FrameClock();
-  quality.clear();
-}
-
-function onVideoFrame(m: FrameMeta): void {
-  lastVideoFrameS = m.now / 1000;
-  callbackMeter.tick(m.now / 1000);
-  hasPresented = m.presentedFrames !== undefined;
-  if (m.presentedFrames !== undefined) presentedMeter.tick(m.now / 1000, m.presentedFrames);
-  dims = { w: m.width, h: m.height };
-  clock.next(m); // before the pipeline so meta written from onFrame sees this frame
-  pipeline.onVideoFrame(m);
+function errorText({ kind, error }: CameraError): string {
+  if (kind === "camera") return cameraErrorMessage(error);
+  const why = error instanceof Error ? error.message : error instanceof Event ? `a file failed to load (${error.type})` : String(error);
+  const what = { file: "Could not play the video", model: "Could not load the hand model", frame: "Frame processing failed" };
+  return `${what[kind]}: ${why}`;
 }
 
 function handleFrame(f: CapturedFrame): void {
+  const dims = camera.dims;
   lastHands = f.hands;
   if (dims) quality.push(f, dims.w / dims.h, nowS());
   if (step.recording && !recordedDims && dims) recordedDims = { ...dims }; // a later change aborts "resized"
@@ -118,6 +108,7 @@ function handleFrame(f: CapturedFrame): void {
 
 // ---- ghost hand guide ----
 function guideFrame(hands: RawHand[]): void {
+  const dims = camera.dims;
   if (!dims) return;
   if (guide) {
     const s = guide.update(hands, dims.w / dims.h, nowS());
@@ -152,10 +143,11 @@ function handleResize(w: number, h: number): void {
   cancelGuide();
   if (step.active) step.stop("resized");
   else setMessage(`Video size changed to ${w}x${h}.`);
-  resetTracking(); // keep live tracking going at the new size (also resets the mirror clock)
+  quality.clear();
 }
 
 function draw(): void {
+  const dims = camera.dims;
   if (dims && (canvas.width !== dims.w || canvas.height !== dims.h)) {
     canvas.width = dims.w;
     canvas.height = dims.h;
@@ -167,7 +159,7 @@ function draw(): void {
     return;
   }
   drawOverlay(ctx, lastHands, viewMode(), step.countdown);
-  if (hand && stopLoop) drawGhost(ctx, hand, ghostMatched || step.active);
+  if (hand && camera.running) drawGhost(ctx, hand, ghostMatched || step.active);
 }
 
 // ---- recording step ----
@@ -178,7 +170,8 @@ const step = new StepRunner({
     speak(text, lang); // false only means "no voice this time"; the text is always shown
   },
   begin() {
-    resetTracking();
+    camera.resetTracking();
+    quality.clear();
     recordedDims = null;
   },
   meta: (durationS) => ({
@@ -186,14 +179,14 @@ const step = new StepRunner({
     formatVersion: 1,
     algorithmVersion: ALGORITHM_VERSION,
     createdAt: new Date().toISOString(),
-    source,
-    facingMode,
-    imageWidth: dims?.w ?? video.videoWidth,
-    imageHeight: dims?.h ?? video.videoHeight,
-    reportedFps,
+    source: camera.source,
+    facingMode: camera.facingMode,
+    imageWidth: camera.dims?.w ?? video.videoWidth,
+    imageHeight: camera.dims?.h ?? video.videoHeight,
+    reportedFps: camera.reportedFps,
     measuredCameraFps: null,
     inferenceFps: null,
-    delegate: landmarker?.delegate ?? "CPU",
+    delegate: camera.delegate ?? "CPU",
     clock: "mediaTime",
     viewMode: ghostHand() ? "outline" : viewMode(),
     guide: ghostHand() ?? undefined,
@@ -203,9 +196,9 @@ const step = new StepRunner({
   }),
   endPatch: () => ({
     ...(recordedDims ? { imageWidth: recordedDims.w, imageHeight: recordedDims.h } : {}),
-    measuredCameraFps: round1(cameraFps().fps),
-    inferenceFps: round1(inferMeter.rate(nowS())),
-    clock: clock.source,
+    measuredCameraFps: round1(camera.cameraFps().fps),
+    inferenceFps: round1(camera.inferenceFps()),
+    clock: camera.clock.source,
   }),
   end(session, reason) {
     ghostMatched = false;
@@ -253,179 +246,30 @@ function warmVoices(): void {
   }
 }
 
-// ---- screen wake lock: held while a source is active (progressive enhancement) ----
-let wantWake = false;
-let wake: WakeLockSentinel | null = null;
-let wakePending = false;
-
-function requestWake(): void {
-  if (!wantWake || wake || wakePending || document.visibilityState !== "visible" || !navigator.wakeLock) return;
-  wakePending = true;
-  navigator.wakeLock
-    .request("screen")
-    .then((lock) => {
-      if (!wantWake) {
-        lock.release().catch(() => {});
-        return;
-      }
-      wake = lock;
-      // the browser releases it when the page is hidden; visibilitychange re-requests it
-      lock.addEventListener("release", () => {
-        if (wake === lock) wake = null;
-      });
-    })
-    .catch(() => {})
-    .finally(() => (wakePending = false));
-}
-
-function holdWake(): void {
-  wantWake = true;
-  requestWake();
-}
-
-function releaseWake(): void {
-  wantWake = false;
-  const w = wake;
-  wake = null;
-  w?.release().catch(() => {});
-}
-
-function stopSource(): void {
-  cancelGuide();
-  step.stop("stopped_early");
-  releaseWake();
-  stopLoop?.();
-  stopLoop = null;
-  stream?.getTracks().forEach((t) => t.stop());
-  stream = null;
-  video.pause();
-  video.srcObject = null;
-  if (objectUrl) {
-    video.removeAttribute("src");
-    video.load();
-    URL.revokeObjectURL(objectUrl);
-    objectUrl = null;
-  }
-  landmarker?.close();
-  landmarker = null;
-  resetTracking();
-  callbackMeter = new RateMeter();
-  presentedMeter = new FrameCountMeter();
-  hasPresented = false;
-  inferMeter = new RateMeter();
-  dims = null;
-  lastVideoFrameS = null;
-  lastHands = [];
-  updateButtons();
-}
-
-/** The camera track ended or was muted (another app took it, permission revoked, device unplugged). */
-function cameraLost(text: string): void {
-  const wasRecording = step.recording;
-  const wasActive = step.active;
-  cancelGuide();
-  step.stop("stalled");
-  setMessage([text, wasRecording ? END_TEXT.stalled : wasActive ? END_TEXT.cancelled : ""].join(" ").trim());
-}
-
-const CAMERA_INTERRUPTED = "The camera was interrupted.";
-function watchTracks(s: MediaStream): void {
-  for (const track of s.getVideoTracks()) {
-    track.addEventListener("ended", () => {
-      if (stream === s) cameraLost("The camera stopped.");
-    });
-    track.addEventListener("mute", () => {
-      if (stream === s) cameraLost(CAMERA_INTERRUPTED);
-    });
-    track.addEventListener("unmute", () => {
-      if (stream === s && messageEl.textContent?.startsWith(CAMERA_INTERRUPTED)) setMessage("");
-    });
-  }
-}
-
-async function startTracking(): Promise<void> {
-  try {
-    landmarker = await createLandmarker(); // fresh per source so its timestamps start clean
-  } catch (e) {
-    const why = e instanceof Error ? e.message : e instanceof Event ? `a file failed to load (${e.type})` : String(e);
-    const msg = `Could not load the hand model: ${why}`;
-    stopSource(); // don't leave the camera running without a loop
-    setMessage(msg);
-    return;
-  }
-  let frameErrorShown = false;
-  stopLoop = startFrameLoop(video, onVideoFrame, (e) => {
-    if (frameErrorShown) return; // the first one is enough; the console has the rest
-    frameErrorShown = true;
-    setMessage(`Frame processing failed: ${e instanceof Error ? e.message : String(e)}`);
-  });
-  updateButtons();
-}
-
-let busy = false;
-async function withBusy(fn: () => Promise<void>): Promise<void> {
-  if (busy) return;
-  busy = true;
-  updateButtons();
-  try {
-    await fn();
-  } finally {
-    busy = false;
-    updateButtons();
-  }
+/** Runs in the tap, with no await before the camera is asked for: iOS needs that for speech, wake lock and camera. */
+function startSource(start: () => Promise<void>): void {
+  if (camera.busy) return;
+  camera.stop(); // first, so that the message of a recording it ends is cleared too
+  setMessage("");
+  void start();
 }
 
 btnCamera.addEventListener("click", () => {
   unlockSpeech(); // must run inside the tap handler (iOS)
   warmVoices();
-  void withBusy(async () => {
-    stopSource();
-    setMessage("");
-    holdWake(); // inside the tap; released by stopSource if the camera fails
-    try {
-      const cam = await openCamera(video);
-      stream = cam.stream;
-      watchTracks(cam.stream);
-      source = "camera";
-      facingMode = cam.settings.facingMode ?? "user";
-      reportedFps = cam.settings.frameRate ?? null;
-    } catch (e) {
-      setMessage(cameraErrorMessage(e));
-      return;
-    }
-    await startTracking();
-  });
+  startSource(() => camera.start());
 });
 
 fileInput.addEventListener("change", () => {
   const file = fileInput.files?.[0];
-  if (!file) return;
-  void withBusy(async () => {
-    stopSource();
-    setMessage("");
-    holdWake();
-    objectUrl = URL.createObjectURL(file);
-    video.src = objectUrl;
-    source = "file";
-    facingMode = null;
-    reportedFps = null;
-    try {
-      await video.play();
-    } catch (e) {
-      const msg = `Could not play the video: ${e instanceof Error ? e.message : String(e)}`;
-      stopSource();
-      setMessage(msg);
-      return;
-    }
-    await startTracking();
-  });
+  if (file) startSource(() => camera.startFile(file));
 });
 
 // ---- controls ----
 function updateButtons(): void {
-  btnCamera.disabled = busy;
-  fileInput.disabled = busy;
-  btnRecord.disabled = busy || !landmarker || !stopLoop || step.active || guide !== null;
+  btnCamera.disabled = camera.busy;
+  fileInput.disabled = camera.busy;
+  btnRecord.disabled = !camera.ready || step.active || guide !== null;
   btnStop.disabled = !step.active && !guide;
   selGuide.disabled = step.active || guide !== null;
   if (!guide) btnForce.hidden = true;
@@ -435,7 +279,7 @@ function updateButtons(): void {
 btnRecord.addEventListener("click", () => {
   unlockSpeech();
   warmVoices();
-  if (!landmarker || step.active || guide) return;
+  if (!camera.ready || step.active || guide) return;
   setMessage("");
   const hand = ghostHand();
   if (!hand) {
@@ -464,12 +308,12 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") {
     cancelGuide();
     step.stop("hidden");
-  } else requestWake();
+  }
 });
 
 // ---- live status, every 500 ms ----
 function sampleLuma(): void {
-  if (!lumaCtx || !stopLoop || video.readyState < 2 || !video.videoWidth) return;
+  if (!lumaCtx || !camera.running || video.readyState < 2 || !video.videoWidth) return;
   try {
     lumaCtx.drawImage(video, 0, 0, 64, 36);
     luma = meanLuma(lumaCtx.getImageData(0, 0, 64, 36).data);
@@ -482,17 +326,17 @@ setInterval(() => {
   sampleLuma();
   if (guide?.canForce(nowS())) btnForce.hidden = false;
   statusEl.textContent = formatStatus({
-    source: stopLoop ? `${source}${facingMode ? ` (facing ${facingMode})` : ""}` : "none",
-    videoW: dims?.w ?? video.videoWidth,
-    videoH: dims?.h ?? video.videoHeight,
-    delegate: landmarker ? landmarker.delegate + (landmarker.gpuError ? ` (GPU failed: ${landmarker.gpuError})` : "") : "-",
-    clock: clock.source,
-    fellBack: clock.fellBack,
-    reportedFps,
-    cameraFps: cameraFps().fps,
-    cameraFromCallbacks: cameraFps().fromCallbacks,
-    inferenceFps: inferMeter.rate(nowS()),
-    frameAgeS: stopLoop ? (lastVideoFrameS === null ? Infinity : nowS() - lastVideoFrameS) : null,
+    source: camera.running ? `${camera.source}${camera.facingMode ? ` (facing ${camera.facingMode})` : ""}` : "none",
+    videoW: camera.dims?.w ?? video.videoWidth,
+    videoH: camera.dims?.h ?? video.videoHeight,
+    delegate: camera.delegate ? camera.delegate + (camera.gpuError ? ` (GPU failed: ${camera.gpuError})` : "") : "-",
+    clock: camera.clock.source,
+    fellBack: camera.clock.fellBack,
+    reportedFps: camera.reportedFps,
+    cameraFps: camera.cameraFps().fps,
+    cameraFromCallbacks: camera.cameraFps().fromCallbacks,
+    inferenceFps: camera.inferenceFps(),
+    frameAgeS: camera.frameAgeS,
     luma,
     left: quality.assess("left", luma, nowS()),
     right: quality.assess("right", luma, nowS()),

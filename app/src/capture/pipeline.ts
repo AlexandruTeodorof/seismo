@@ -9,12 +9,22 @@ export interface PipelineDeps {
   onResize: (w: number, h: number) => void;
 }
 
-export function createPipeline(deps: PipelineDeps): { onVideoFrame(m: FrameMeta): void; reset(): void } {
+export interface Pipeline {
+  /** The clock in use; reset() replaces it, so read it fresh each time. */
+  readonly clock: Pick<FrameClock, "source" | "fellBack">;
+  onVideoFrame(m: FrameMeta): void;
+  reset(): void;
+}
+
+export function createPipeline(deps: PipelineDeps): Pipeline {
   let clock = new FrameClock();
   let dims: { w: number; h: number } | null = null;
   let resized = false;
 
   return {
+    get clock() {
+      return clock;
+    },
     onVideoFrame(m) {
       if (resized) return;
       if (!dims) {

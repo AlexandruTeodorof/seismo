@@ -2,7 +2,8 @@
 
 ## Capture lab
 
-- [ ] **Camera and recording interruptions.** The abort message is cleared when the camera comes back; Record stays enabled after the camera ends; the screen stays awake after a failed camera start (`app/src/lab/main.ts`). Frames repeat in browsers without requestVideoFrameCallback (`app/src/capture/loop.ts`). Tracking can freeze if the browser's frame counter restarts (`app/src/capture/clock.ts`).
+- [ ] **Redesign the ghost hand in 3D.** The current one looks crude (founder, 2026-12-11).
+- [ ] **Frame timing.** Frames repeat in browsers without requestVideoFrameCallback (`app/src/capture/loop.ts`). Tracking can freeze if the browser's frame counter restarts (`app/src/capture/clock.ts`).
 
 ## Measurement
 
