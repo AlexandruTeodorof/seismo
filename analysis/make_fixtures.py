@@ -56,7 +56,8 @@ def metric_case(name, x, lo, hi, other=None):
     pk = r.peak_hz(x, FS, lo, hi)
     c = {"name": name, "fs": FS, "lo": lo, "hi": hi, "input": rnd(x), "peakHz": pk,
          "regularity": r.regularity(f, p, pk, lo, hi),
-         "spectralEntropy": r.spectral_entropy(f, p, lo, hi)}
+         "spectralEntropy": r.spectral_entropy(f, p, lo, hi),
+         "jitterRms": r.jitter_rms(f, p, pk, lo, hi)}
     if other is not None:
         o = np.array(rnd(other))
         c["coherenceWith"] = rnd(o)

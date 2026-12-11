@@ -1,5 +1,5 @@
 export const ANALYSIS_FS = 64;
-export const ALGORITHM_VERSION = "1.1.0";
+export const ALGORITHM_VERSION = "1.2.0";
 
 /** Uniformly sampled signal. valid[i] = 1 real sample, 0 inside a gap. */
 export interface UniformSignal {

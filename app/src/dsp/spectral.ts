@@ -7,6 +7,7 @@ export interface SpectralMetrics {
   regularity: number; // band power within |f - peak| <= 1 Hz / band power, 0-1
   halfPowerBandwidthHz: number; // contiguous width around the peak where P >= Pmax/2
   spectralEntropy: number; // normalised by ln(nBins); 1 when total band power is 0
+  jitterRms: number | null; // estimated tracking jitter within rmsAmplitude; null when it cannot be told from the peak
 }
 
 const WELCH = { nperseg: 256, noverlap: 128, nfft: 1024 };
@@ -28,6 +29,32 @@ export function peakInBand(f: Float64Array, p: Float64Array, band: [number, numb
   const den = a - 2 * b + c;
   const delta = den === 0 ? 0 : (0.5 * (a - c)) / den;
   return f[k]! + delta * (f[1]! - f[0]!);
+}
+
+/** Fast movement is taken to be tracking jitter from here up (Hz). First value, from one photo test; adjustable. */
+const JITTER_FROM_HZ = 6.5;
+
+/**
+ * Tracking jitter (RMS over the band): the typical (median) level of the fast bins, taken as flat
+ * across the band. The peak +/- 1 Hz is left out so that a fast tremor is not taken for jitter; the
+ * last 0.5 Hz, so that the band-pass roll-off does not lower the level.
+ */
+function jitterRms(f: Float64Array, p: Float64Array, band: [number, number], peakHz: number): number | null {
+  const v: number[] = [];
+  for (const i of bandIndices(f, [JITTER_FROM_HZ, band[1] - 0.5])) if (Math.abs(f[i]! - peakHz) > 1) v.push(p[i]!);
+  if (v.length === 0) return null;
+  v.sort((a, b) => a - b);
+  const m = v.length >> 1;
+  const level = v.length % 2 ? v[m]! : 0.5 * (v[m - 1]! + v[m]!);
+  return Math.sqrt(level * (band[1] - band[0]));
+}
+
+/**
+ * Takes jitter out of an RMS size. Jitter and movement are independent, so their squares add.
+ * Uncertain: jitter explains at least half of the (squared) size.
+ */
+export function removeJitter(rms: number, jitter: number): { rms: number; uncertain: boolean } {
+  return { rms: Math.sqrt(Math.max(0, rms * rms - jitter * jitter)), uncertain: rms * rms <= 2 * jitter * jitter };
 }
 
 export function spectralMetrics(
@@ -90,5 +117,6 @@ export function spectralMetrics(
     regularity,
     halfPowerBandwidthHz,
     spectralEntropy,
+    jitterRms: jitterRms(f, p, band, peakHz),
   };
 }

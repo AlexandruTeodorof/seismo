@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { spectralMetrics } from "./spectral";
+import { removeJitter, spectralMetrics } from "./spectral";
 import { loadFixture } from "../test/fixtures";
 import { sine, addNoise, rng } from "./synth";
 
@@ -14,6 +14,7 @@ describe("spectralMetrics vs SciPy", () => {
       expect(Math.abs(m.peakHz - c.peakHz)).toBeLessThan(0.01);
       expect(Math.abs(m.regularity - c.regularity)).toBeLessThan(0.01);
       expect(Math.abs(m.spectralEntropy - c.spectralEntropy)).toBeLessThan(0.01);
+      expect(Math.abs(m.jitterRms! / c.jitterRms - 1)).toBeLessThan(0.01);
     });
   }
 });
@@ -50,5 +51,45 @@ describe("spectralMetrics behaviour", () => {
   });
   it("returns null when shorter than one window", () => {
     expect(spectralMetrics(new Float64Array(100), FPS, [2, 20])).toBeNull();
+  });
+});
+
+describe("jitter estimate", () => {
+  const noise = (sd: number) => addNoise({ t: new Float64Array(64 * 30), x: new Float64Array(64 * 30) }, sd, 5);
+  const est = (x: Float64Array, band: [number, number] = [2, 11]) => spectralMetrics(x, FPS, band)!;
+
+  it("explains nearly all of a signal that is only noise", () => {
+    const m = est(noise(0.2).x);
+    expect(Math.abs(m.jitterRms! / m.rmsAmplitude - 1)).toBeLessThan(0.1);
+  });
+  for (const hz of [2.5, 5, 8]) {
+    it(`does not mistake a ${hz} Hz tremor for jitter`, () => {
+      const jitter = est(noise(0.2).x).jitterRms!;
+      const m = est(addNoise(sine({ hz, amp: 1, durationS: 30, fps: FPS }), 0.2, 5).x);
+      expect(Math.abs(m.jitterRms! / jitter - 1)).toBeLessThan(0.15);
+      expect(Math.abs(removeJitter(m.rmsAmplitude, m.jitterRms!).rms - Math.SQRT1_2)).toBeLessThan(0.02);
+    });
+  }
+  it("is 0 for a signal that does not move", () => {
+    expect(est(new Float64Array(64 * 30)).jitterRms).toBe(0);
+  });
+  it("is null when the peak fills the fast range or the band ends below it", () => {
+    const x = addNoise(sine({ hz: 7.5, amp: 1, durationS: 30, fps: FPS }), 0.01, 5).x;
+    expect(est(x, [2, 8.5]).jitterRms).toBeNull();
+    expect(est(x, [2, 6.5]).jitterRms).toBeNull();
+  });
+});
+
+describe("removeJitter", () => {
+  it("removes jitter as power, not as a plain difference", () => {
+    expect(removeJitter(0.005, 0.003)).toEqual({ rms: expect.closeTo(0.004, 9), uncertain: false });
+  });
+  it("marks a result uncertain when jitter explains half of it or more", () => {
+    expect(removeJitter(0.0042, 0.003).uncertain).toBe(true);
+    expect(removeJitter(0.0043, 0.003).uncertain).toBe(false);
+    expect(removeJitter(0, 0).uncertain).toBe(true);
+  });
+  it("never goes below zero", () => {
+    expect(removeJitter(0.002, 0.003)).toEqual({ rms: 0, uncertain: true });
   });
 });
