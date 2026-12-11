@@ -87,6 +87,38 @@ describe("StepRunner", () => {
     expect(ends[0]!.session!.meta.aborted).toBe("stalled");
   });
 
+  it("says relax when the recording ends, not before, even if the first frame was late", () => {
+    const { step, ends, cues } = runner();
+    step.start(10, "en");
+    vi.advanceTimersByTime(4000 + 2000); // the first frame comes 2 s late
+    feed(step, 0, 9);
+    expect(ends).toHaveLength(0); // wall clock is past 10 s
+    expect(cues).not.toContain("Relax");
+    feed(step, 9, 1.5);
+    expect(ends[0]!.reason).toBeNull();
+    expect(cues.filter((c) => c === "Relax")).toHaveLength(1);
+  });
+
+  it("says relax when frames stop for good", () => {
+    const { step, cues } = runner();
+    step.start(10, "en");
+    vi.advanceTimersByTime(4000);
+    feed(step, 0, 3);
+    vi.advanceTimersByTime(9000);
+    expect(cues.filter((c) => c === "Relax")).toHaveLength(1);
+  });
+
+  it('aborts with "stalled" when the first frame after a gap is already past the end', () => {
+    const { step, ends } = runner();
+    step.start(10, "en");
+    vi.advanceTimersByTime(4000);
+    feed(step, 0, 8);
+    step.onFrame({ tS: 11, hands: [] }); // before the timer notices
+    expect(ends).toHaveLength(1);
+    expect(ends[0]!.reason).toBe("stalled");
+    expect(ends[0]!.session!.meta.aborted).toBe("stalled");
+  });
+
   it('records "stopped_early" when stopped during recording', () => {
     const { step, ends } = runner();
     step.start(10, "en");

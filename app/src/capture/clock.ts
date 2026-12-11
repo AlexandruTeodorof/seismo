@@ -42,10 +42,11 @@ export class FrameClock {
     }
 
     // A repeated presentedFrames is a true duplicate whatever the other times say.
+    // A lower one means the browser restarted its count (e.g. after an interruption): a new frame.
     const hasPresented = fin(m.presentedFrames);
     let presentedAdvanced = false;
     if (hasPresented) {
-      if (this.lastPresented !== undefined && m.presentedFrames! <= this.lastPresented) return null;
+      if (m.presentedFrames === this.lastPresented) return null;
       this.lastPresented = m.presentedFrames;
       presentedAdvanced = true;
     }

@@ -47,6 +47,7 @@ export class CameraSession {
   private stream: MediaStream | null = null;
   private objectUrl: string | null = null;
   private lost: LostReason | null = null;
+  private resuming = false; // the camera is back after an interruption, but no frame has come yet
   private starting = false;
   private generation = 0; // goes up on every stop, so a start still in flight knows it was cancelled
   private lastFrameS: number | null = null;
@@ -155,6 +156,7 @@ export class CameraSession {
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     this.lost = null;
+    this.resuming = false;
     this.video.pause();
     this.video.srcObject = null;
     if (this.objectUrl) {
@@ -241,6 +243,12 @@ export class CameraSession {
     this.hasPresented = m.presentedFrames !== undefined;
     if (m.presentedFrames !== undefined) this.presentedMeter.tick(m.now / 1000, m.presentedFrames);
     this.dims = { w: m.width, h: m.height };
+    if (this.resuming) {
+      this.resuming = false;
+      this.lost = null;
+      this.hooks.onRestored();
+      this.hooks.onChange();
+    }
     this.pipeline.onVideoFrame(m);
   }
 
@@ -249,6 +257,7 @@ export class CameraSession {
     const lose = (reason: LostReason) => {
       if (this.stream !== s || this.lost === "stopped") return;
       this.lost = reason;
+      this.resuming = false;
       this.hooks.onLost(reason);
       this.hooks.onChange();
     };
@@ -257,9 +266,8 @@ export class CameraSession {
       track.addEventListener("mute", () => lose("interrupted"));
       track.addEventListener("unmute", () => {
         if (this.stream !== s || this.lost !== "interrupted") return;
-        this.lost = null;
-        this.hooks.onRestored();
-        this.hooks.onChange();
+        this.resuming = true; // the next frame proves the picture is moving again
+        this.video.play().catch(() => {}); // iOS may have paused it; if this fails, the camera stays lost
       });
     }
   }

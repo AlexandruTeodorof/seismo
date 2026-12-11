@@ -3,7 +3,7 @@
 ## Capture lab
 
 - [ ] **Redesign the ghost hand in 3D.** The current one looks crude (founder, 2026-12-11).
-- [ ] **Frame timing.** Frames repeat in browsers without requestVideoFrameCallback (`app/src/capture/loop.ts`). Tracking can freeze if the browser's frame counter restarts (`app/src/capture/clock.ts`).
+- [ ] **Frame timing.** Frames repeat in browsers without requestVideoFrameCallback (`app/src/capture/loop.ts`).
 
 ## Measurement
 

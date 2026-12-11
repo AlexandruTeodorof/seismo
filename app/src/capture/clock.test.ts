@@ -148,6 +148,29 @@ describe("FrameClock", () => {
     expect(c.source).toBe("captureTime");
   });
 
+  it("keeps going when the presentedFrames count restarts, whichever clock is in use", () => {
+    const media = new FrameClock();
+    media.next(pm(0, 9000, 1.0));
+    expect(media.next(pm(40, 1, 1.04))).toBeCloseTo(0.04, 9);
+    expect(media.next(pm(45, 1, 1.05))).toBeNull(); // still a duplicate
+    expect(media.next(pm(80, 2, 1.08))).toBeCloseTo(0.08, 9);
+    expect(media.source).toBe("mediaTime");
+
+    const now = new FrameClock(); // iPhone: mediaTime stuck
+    now.next(pm(0, 9000, 7.0));
+    now.next(pm(40, 9001, 7.0));
+    expect(now.next(pm(3040, 1, 7.0))).toBeCloseTo(3.04, 9); // the gap is kept
+    expect(now.next(pm(3080, 2, 7.0))).toBeCloseTo(3.08, 9);
+  });
+
+  it("continues without a jump when mediaTime restarts with the count", () => {
+    const c = new FrameClock();
+    c.next(pm(0, 9000, 300));
+    expect(c.next(pm(40, 1, 0))).toBeCloseTo(0.04, 9);
+    expect(c.next(pm(80, 2, 0.04))).toBeCloseTo(0.08, 9);
+    expect(c.source).toBe("now");
+  });
+
   it("still drops a repeated presentedFrames after falling back", () => {
     const c = new FrameClock();
     c.next(pm(0, 1, 7.0));

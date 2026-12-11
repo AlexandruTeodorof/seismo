@@ -197,13 +197,39 @@ describe("camera session: stop", () => {
 });
 
 describe("camera session: interruptions", () => {
-  it("is not ready while interrupted, and ready again afterwards", async () => {
+  it("is ready again only once a new frame arrives after the camera comes back", async () => {
     const s = await started();
+    vi.mocked(s.video.play).mockClear();
     s.cam.fire("mute");
     expect(s.session).toMatchObject({ ready: false, running: true });
+    s.frame(0); // a leftover frame, before the camera is back
+    expect(s.session.ready).toBe(false);
     s.cam.fire("unmute");
+    expect(s.video.play).toHaveBeenCalledTimes(1); // iOS may have paused the picture
+    expect(s.session.ready).toBe(false);
+    s.frame(1);
     expect(s.session.ready).toBe(true);
-    expect(s.log).toEqual(["lost interrupted", "restored"]);
+    s.frame(2);
+    expect(s.log).toEqual(["lost interrupted", "frame 0.0", "restored", "frame 1.0", "frame 2.0"]);
+  });
+
+  it("stays not ready when the picture cannot be restarted", async () => {
+    const s = await started();
+    vi.mocked(s.video.play).mockRejectedValue(new DOMException("", "NotAllowedError"));
+    s.cam.fire("mute");
+    s.cam.fire("unmute");
+    await flush();
+    expect(s.session.ready).toBe(false);
+    expect(s.log).toEqual(["lost interrupted"]);
+  });
+
+  it("waits again when interrupted a second time before a frame arrives", async () => {
+    const s = await started();
+    s.cam.fire("mute");
+    s.cam.fire("unmute");
+    s.cam.fire("mute");
+    s.frame(0);
+    expect(s.session.ready).toBe(false);
   });
 
   it("stays not ready once the camera has ended, until restarted", async () => {

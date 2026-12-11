@@ -37,7 +37,7 @@ export class StepRunner {
     recorder: Recorder | null;
     timer: ReturnType<typeof setInterval>;
     lastFrameAt: number; // performance.now() ms of the last recorded frame
-    lastTS: number; // tS of the last recorded frame (-Infinity before the first)
+    lastTS: number; // tS of the last frame kept in the recording (-Infinity before the first)
   } | null = null;
 
   constructor(private hooks: StepHooks) {}
@@ -77,9 +77,9 @@ export class StepRunner {
     const s = this.s;
     if (!s?.recorder) return;
     s.lastFrameAt = performance.now();
-    s.lastTS = f.tS;
+    if (f.tS <= s.durationS) s.lastTS = f.tS;
     if (f.tS <= s.durationS && s.recorder.push(f) === "full") this.end(null);
-    else if (f.tS >= s.durationS) this.end(null);
+    else if (f.tS >= s.durationS) this.endOfTime(s);
   }
 
   /** Ends the step with a reason; abort reasons only apply once recording has begun. */
@@ -99,20 +99,25 @@ export class StepRunner {
     if (!s) return;
     const t = (performance.now() - s.t0) / 1000;
     for (const c of s.cues) {
-      if (!c.fired && t >= c.atS) {
+      // only the countdown: "relax" waits for end(), as the recording may run past the wall clock
+      if (!c.fired && c.atS < 0 && t >= c.atS) {
         c.fired = true;
         this.hooks.cue(c.text, s.lang);
-        if (c.atS < 0) s.countdown = c.text;
+        s.countdown = c.text;
       }
     }
     if (t >= 0 && !s.recorder) this.begin();
     // Normally a frame with tS >= durationS ends the step. Fallback for when frames stop
-    // arriving (e.g. a video file ended): end on the wall clock. If the last recorded frame
-    // is more than 0.5 s short of durationS the recording is truncated, so flag it "stalled".
+    // arriving (e.g. a video file ended): end on the wall clock.
     const stalled = performance.now() - Math.max(s.lastFrameAt, s.t0) > 1000;
     if (s.recorder && t >= s.durationS && (stalled || t >= s.durationS + 5)) {
-      this.end(s.lastTS < s.durationS - 0.5 ? "stalled" : null);
+      this.endOfTime(s);
     }
+  }
+
+  /** Time is up. If the last recorded frame is more than 0.5 s short of durationS, the end is missing: "stalled". */
+  private endOfTime(s: { lastTS: number; durationS: number }): void {
+    this.end(s.lastTS < s.durationS - 0.5 ? "stalled" : null);
   }
 
   private begin(): void {
@@ -131,11 +136,10 @@ export class StepRunner {
       this.hooks.end(null, "cancelled");
       return;
     }
-    if (reason === null) {
-      for (const c of s.cues) if (!c.fired && c.atS >= 0) this.hooks.cue(c.text, s.lang); // "relax"
-    } else if (reason !== "cancelled") {
-      s.recorder.abort(reason);
+    if (reason === null || reason === "stalled") {
+      for (const c of s.cues) if (c.atS >= 0) this.hooks.cue(c.text, s.lang); // "relax"
     }
+    if (reason !== null && reason !== "cancelled") s.recorder.abort(reason);
     this.hooks.end(s.recorder.finish(this.hooks.endPatch()), reason);
   }
 }
