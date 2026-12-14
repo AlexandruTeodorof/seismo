@@ -209,12 +209,10 @@ describe("placing the ghost", () => {
     const det = (m: number[]) => m[0]! * m[3]! - m[1]! * m[2]!;
     expect(det(ghostMatrix(placement("fingers_up", "right", 100, 100), 100, 100))).toBeGreaterThan(0);
     expect(det(ghostMatrix(placement("fingers_up", "left", 100, 100), 100, 100))).toBeLessThan(0);
-    // palm down: the back of the hand turned fingers down, not mirrored
-    expect(det(ghostMatrix(placement("arm_out", "right", 100, 100), 100, 100))).toBeGreaterThan(0);
-    expect(det(ghostMatrix(placement("arm_out", "left", 100, 100), 100, 100))).toBeLessThan(0);
-    const down = ghostMatrix(placement("arm_out", "right", 100, 100), 100, 100);
-    expect(Math.abs(down[0]!) / Math.abs(down[3]!)).toBeCloseTo(1.65, 2); // across against along
-    expect(down[3]!).toBeLessThan(0); // the drawing's fingers (up) point down on the screen
+    expect(det(ghostMatrix(placement("arm_out", "right", 100, 100), 100, 100))).toBeLessThan(0);
+    expect(det(ghostMatrix(placement("arm_out", "left", 100, 100), 100, 100))).toBeGreaterThan(0);
+    const up = ghostMatrix(placement("arm_out", "right", 100, 100), 100, 100);
+    expect(Math.abs(up[0]!) / Math.abs(up[3]!)).toBeCloseTo(1.65, 2); // across against along
   });
 
   it("draws one ghost per hand on a pose tile", () => {

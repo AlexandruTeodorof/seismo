@@ -39,7 +39,7 @@ afterEach(async () => {
   store.close();
 });
 
-function controller(pointing: "together" | "each" = "together") {
+function controller(pointing: "together" | "each" = "together", onChange?: () => void) {
   const deps: ScanDeps = {
     store,
     analyse,
@@ -51,7 +51,7 @@ function controller(pointing: "together" | "each" = "together") {
     inputMirrored: false,
     nowS: () => performance.now() / 1000,
   };
-  return new ScanController(scanId, DURATION_S, pointing, deps);
+  return new ScanController(scanId, DURATION_S, pointing, deps, onChange);
 }
 
 /** The hands a step asks for, on their ghosts, as MediaPipe gives them. */
@@ -234,5 +234,18 @@ describe("ScanController", () => {
     expect(ctrl.view().hint).toEqual({ hint: "lost", hand: "right" });
     feed(0.2, () => onTheGhost(step));
     expect(ctrl.view().hint).toBeNull();
+  });
+
+  it("redraws each second while recording, so the clock and the ring move", () => {
+    let changes = 0;
+    ctrl = controller("together", () => changes++);
+    ctrl.record(W, H);
+    while (ctrl.view().phase !== "recording") feed(0.1, () => onTheGhost(ctrl.view().step));
+    const before = changes;
+    feed(1.1, () => onTheGhost(ctrl.view().step));
+    const first = ctrl.view().elapsedS!;
+    feed(1.1, () => onTheGhost(ctrl.view().step));
+    expect(ctrl.view().elapsedS!).toBeGreaterThan(first + 1);
+    expect(changes - before).toBeGreaterThanOrEqual(2);
   });
 });

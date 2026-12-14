@@ -36,7 +36,6 @@ export const orientationOf = (w: number, h: number): Orientation => (w >= h ? "l
  * wristDx: from the centre, in shorter sides (+ = right of the screen); wristY: fraction of the height.
  * length: wrist to middle knuckle, in shorter sides; width: the drawing's width against its length (over 1 when
  * the hand points at the phone and looks shorter); flip: draw the mirror image (the thumb on the other side).
- * Everything is as the camera sees it: a palm-down hand reaching towards the phone shows its back, fingers down.
  */
 interface Layout {
   wristDx: number;
@@ -50,10 +49,10 @@ interface Layout {
 /** Adjustable. Fingers up is the lab's ghost (GHOST) when the phone is on its side. */
 const LAYOUT: Record<Pose, Layout> = {
   // upright, the ghost sits high: the instructions cover the bottom of the screen
-  fingers_up: { wristDx: 0, wristY: { landscape: GHOST.wristY, portrait: 0.5 }, towards: "up", length: GHOST.handSize, width: 1, flip: false },
-  // palm down, reaching towards the phone: the back of the hand, fingers down and shortened (founder, 2026-12-14)
-  arm_out: { wristDx: 0, wristY: { landscape: 0.4, portrait: 0.25 }, towards: "down", length: 0.17, width: 1.65, flip: false },
-  rest: { wristDx: 0, wristY: { landscape: 0.55, portrait: 0.3 }, towards: "down", length: 0.12, width: 2.2, flip: false },
+  fingers_up: { wristDx: 0, wristY: { landscape: GHOST.wristY, portrait: 0.42 }, towards: "up", length: GHOST.handSize, width: 1, flip: false },
+  // fingers up, palm side drawn: the founder tried fingers down on the phone and preferred this (2026-12-14)
+  arm_out: { wristDx: 0, wristY: { landscape: 0.66, portrait: 0.4 }, towards: "up", length: 0.17, width: 1.65, flip: true },
+  rest: { wristDx: 0, wristY: { landscape: 0.8, portrait: 0.42 }, towards: "up", length: 0.12, width: 2.2, flip: true },
   pointing: { wristDx: 0.36, wristY: { landscape: 0.5, portrait: 0.38 }, towards: "centre", length: 0.12, width: 1, flip: false },
 };
 

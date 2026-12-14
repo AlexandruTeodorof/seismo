@@ -71,6 +71,7 @@ export class ScanController {
   private phoneMoved = false;
   private interruption: Interruption | null = null;
   private lastTry: number | null = null;
+  private shownSecond = -1;
   private orientation: "portrait" | "landscape" = "portrait";
   private readonly runner: StepRunner;
   private pending: Promise<unknown>[] = [];
@@ -92,6 +93,7 @@ export class ScanController {
       begin: () => {
         this.deps.resetTracking();
         this.phase = "recording";
+        this.shownSecond = -1;
         this.watches = handsOf(this.current.hand).map((h) => new HandWatch(h, this.deps.inputMirrored));
         this.onChange();
       },
@@ -217,8 +219,10 @@ export class ScanController {
         const lostFlags = this.watches.map((watch) => watch.update(f, aspect)); // every watch sees every frame
         const i = lostFlags.indexOf(true);
         const hand = i === -1 ? null : handsOf(this.current.hand)[i]!;
-        if (hand !== this.lost) {
+        const second = Math.floor(this.runner.elapsedS ?? 0); // the clock and the ring move each second
+        if (hand !== this.lost || second !== this.shownSecond) {
           this.lost = hand;
+          this.shownSecond = second;
           this.onChange();
         }
       }

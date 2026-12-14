@@ -53,12 +53,12 @@ describe("placement", () => {
     expect(r.knuckle[0]).toBeLessThan(r.wrist[0]); // pointing at the other hand
   });
 
-  it("points the fingers down for the palm-down poses, as the camera sees them", () => {
+  it("draws arm out and rest fingers up, palm side, as the founder chose", () => {
     for (const pose of ["arm_out", "rest"] as const) {
       for (const [w, h] of Object.values(SIZES)) {
         const p = placement(pose, "right", w, h);
-        expect(p.knuckle[1]).toBeGreaterThan(p.wrist[1]);
-        expect(p.flip).toBe(false);
+        expect(p.knuckle[1]).toBeLessThan(p.wrist[1]);
+        expect(p.flip).toBe(true);
       }
     }
   });
@@ -86,7 +86,7 @@ describe("checkSimple", () => {
     expect(checkSimple([onGhost(p, aspect, { scale: 0.4 })], p, aspect)).toBe("closer");
     expect(checkSimple([onGhost(p, aspect, { scale: 1.8 })], p, aspect)).toBe("back");
     expect(checkSimple([onGhost(p, aspect, { dx: 0.12 })], p, aspect)).toBe("align");
-    expect(checkSimple([onGhost(p, aspect, { dy: 0.6 })], p, aspect)).toBe("whole");
+    expect(checkSimple([onGhost(p, aspect, { dy: 0.7 })], p, aspect)).toBe("whole"); // pushed off the bottom;
   });
 });
 
