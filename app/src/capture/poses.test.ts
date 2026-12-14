@@ -53,6 +53,16 @@ describe("placement", () => {
     expect(r.knuckle[0]).toBeLessThan(r.wrist[0]); // pointing at the other hand
   });
 
+  it("points the fingers down for the palm-down poses, as the camera sees them", () => {
+    for (const pose of ["arm_out", "rest"] as const) {
+      for (const [w, h] of Object.values(SIZES)) {
+        const p = placement(pose, "right", w, h);
+        expect(p.knuckle[1]).toBeGreaterThan(p.wrist[1]);
+        expect(p.flip).toBe(false);
+      }
+    }
+  });
+
   it("gives pose 4 together one ghost per hand", () => {
     expect(placements({ pose: "pointing", hand: "both" }, 720, 1280).map((p) => p.hand)).toEqual(["right", "left"]);
   });

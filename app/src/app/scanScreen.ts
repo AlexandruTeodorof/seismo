@@ -58,6 +58,7 @@ export function scanScreen(tr: Translator, on: ScanHandlers) {
   const tileBox = h("div", { style: "display:contents" });
   const howText = h("p", { class: "sm-small", style: "color:#DDE4E6" });
   const poseCard = overlay(h("div", { style: "display:flex;gap:12px;align-items:center" }, tileBox, howText));
+  poseCard.classList.add("sm-scan-pose");
   const heading = h("p", { class: "sm-heading", "aria-live": "polite" });
   const sub = h("p", { class: "sm-small" });
   const extra = h("div", { class: "sm-stack", style: "margin-top:4px" });
@@ -138,6 +139,7 @@ export function scanScreen(tr: Translator, on: ScanHandlers) {
 
   function update(v: ScanView): void {
     last = v;
+    el.dataset.phase = v.phase;
     showStep(v);
     layoutStage(v.step, v.matched);
     const both = v.step.hand === "both";

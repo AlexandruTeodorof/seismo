@@ -35,12 +35,13 @@ export const orientationOf = (w: number, h: number): Orientation => (w >= h ? "l
  * One pose for the right hand, on the mirrored picture as the user sees it. The left hand is its mirror image.
  * wristDx: from the centre, in shorter sides (+ = right of the screen); wristY: fraction of the height.
  * length: wrist to middle knuckle, in shorter sides; width: the drawing's width against its length (over 1 when
- * the hand points at the phone and looks shorter); flip: the palm side faces the user, so the thumb swaps sides.
+ * the hand points at the phone and looks shorter); flip: draw the mirror image (the thumb on the other side).
+ * Everything is as the camera sees it: a palm-down hand reaching towards the phone shows its back, fingers down.
  */
 interface Layout {
   wristDx: number;
   wristY: Record<Orientation, number>;
-  towards: "up" | "centre"; // the way the fingers point
+  towards: "up" | "down" | "centre"; // the way the fingers point on the screen
   length: number;
   width: number;
   flip: boolean;
@@ -50,8 +51,9 @@ interface Layout {
 const LAYOUT: Record<Pose, Layout> = {
   // upright, the ghost sits high: the instructions cover the bottom of the screen
   fingers_up: { wristDx: 0, wristY: { landscape: GHOST.wristY, portrait: 0.5 }, towards: "up", length: GHOST.handSize, width: 1, flip: false },
-  arm_out: { wristDx: 0, wristY: { landscape: 0.66, portrait: 0.46 }, towards: "up", length: 0.17, width: 1.65, flip: true },
-  rest: { wristDx: 0, wristY: { landscape: 0.8, portrait: 0.5 }, towards: "up", length: 0.12, width: 2.2, flip: true },
+  // palm down, reaching towards the phone: the back of the hand, fingers down and shortened (founder, 2026-12-14)
+  arm_out: { wristDx: 0, wristY: { landscape: 0.4, portrait: 0.25 }, towards: "down", length: 0.17, width: 1.65, flip: false },
+  rest: { wristDx: 0, wristY: { landscape: 0.55, portrait: 0.3 }, towards: "down", length: 0.12, width: 2.2, flip: false },
   pointing: { wristDx: 0.36, wristY: { landscape: 0.5, portrait: 0.38 }, towards: "centre", length: 0.12, width: 1, flip: false },
 };
 
@@ -74,7 +76,8 @@ export function placement(pose: Pose, hand: HandLabel, w: number, h: number): Pl
   const side = hand === "right" ? 1 : -1;
   const wx = 0.5 + (side * L.wristDx * m) / w;
   const wy = L.wristY[orientationOf(w, h)];
-  const knuckle: [number, number] = L.towards === "up" ? [wx, wy - (L.length * m) / h] : [wx - (side * L.length * m) / w, wy];
+  const knuckle: [number, number] =
+    L.towards === "centre" ? [wx - (side * L.length * m) / w, wy] : [wx, wy + ((L.towards === "up" ? -1 : 1) * L.length * m) / h];
   return { hand, wrist: [wx, wy], knuckle, width: L.width, flip: L.flip };
 }
 

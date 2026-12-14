@@ -121,7 +121,9 @@ html,body{margin:0;min-height:100%;background:var(--sm-bg)}
 .sm-scan-rec .sm-label{color:#DDE4E6;text-align:center}
 .sm-scan-foot{position:absolute;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
 @container sm-scan (orientation: landscape){
-  .sm-scan-instr{right:auto;bottom:auto;top:76px;left:max(16px,env(safe-area-inset-left));width:290px}
+  .sm-scan-instr{right:auto;bottom:auto;top:76px;left:max(16px,env(safe-area-inset-left));width:230px}
+  /* lining the hand up: only the instruction, so the panel stays off the left hand */
+  .sm-scan[data-phase=waiting] .sm-scan-pose{display:none}
   .sm-scan-rec{left:auto;right:max(28px,env(safe-area-inset-right));top:0;bottom:0;justify-content:center}
   .sm-scan-foot{left:auto;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));justify-content:flex-end}
 }
