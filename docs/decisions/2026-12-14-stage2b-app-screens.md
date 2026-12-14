@@ -1,0 +1,20 @@
+# Decisions: the app screens (2026-12-14)
+
+Decisions the founder made while the scan and history screens were being designed. The plan is in `docs/superpowers/plans/2026-12-14-stage2b-app-screens.md`.
+
+| # | Decision | Instead of | Why |
+|---|---|---|---|
+| 1 | Every scan records four poses in a fixed order: fingers up, arm out palm down, rest, fingers pointing | One pose (arm out, palm down) | "We will need data from all poses": tremor can change with position |
+| 2 | Pose 4 records both hands together by default; one at a time is a choice | Always one hand at a time | The founder's choice; both together is quicker |
+| 3 | The user taps record, then recording starts by itself when the hand fits the ghost | Starting with no tap, or a plain countdown | The user stays in control, and the hand is in place when recording starts |
+| 4 | Poses 2 to 4 use a simple "in place" check, with "Start anyway" after 10 s | A detailed check for each pose | Only pose 1 has been tested with real recordings; the simple check gets tuned on the first real scans |
+| 5 | The live camera picture stays on during the recording | Hiding it while measuring | The founder's choice. Watching the hand might change the tremor; keep that in mind when comparing with older recordings |
+| 6 | The camera screen works with the phone upright or on its side | One fixed orientation | The phone normally stays put, but either way must work |
+| 7 | "I moved the phone" marks the step as different framing and doesn't split the series | Starting a new series | Keeps the data together; "Phone setup changed" on the history screen still starts a new series |
+| 8 | Poses can be skipped, with a mark | Every pose required | A hard day shouldn't lose the whole scan |
+| 9 | Ghost hand style A: glass, one continuous shape; white while waiting, then mint (right) or ice (left) | Solid 3D or outline styles; separate finger shapes | The founder picked A and disliked separate pieces |
+| 10 | Every UI part comes from a design system built on the brand kit, shown at `/design-system`; new parts go there first | Styling each screen on its own | One consistent look, and parts are reused |
+| 11 | The history screen includes milestones, editing and deleting scans, and phone setup changes. The graphs are in scope too | A minimal history list first | The founder wants the full tool |
+| 12 | No deadline: build each stage properly | Cutting scope to meet fixed dates | Quality matters more than dates |
+| 13 | Review with `/code-review`; work on `main` only, with no feature branches | `/codex:review`; a branch per stage | Codex failed with a model the account can't use; one branch is simpler |
+| 14 | The brand kit (`brand/`) is committed to the repo | Keeping it local | The app's look comes from it, and it can be rebuilt from `brand/build` |

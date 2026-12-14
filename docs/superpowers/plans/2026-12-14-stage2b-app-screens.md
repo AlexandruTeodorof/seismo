@@ -17,7 +17,7 @@ Mockups: the design canvas "Seismo scan screens" (founder's Claude account). Bra
 
 ## Stages
 
-### A: design system and app shell
+### A: design system and app shell (done, `6ad3d54`)
 - `app/src/ui/seismo.css`: brand tokens and component classes. Fonts are self-hosted in `app/public/fonts`, with their licences.
 - `app/src/ui`: DOM helper; icons (the kit's 20); wordmark; buttons, badges, record button, progress dots, marks, countdown ring, segmented choice, rating scale, text field; the ghost hand (SVG, glass); the RO/EN dictionary with a language switch.
 - Pages: `index.html` becomes the app shell, the lab moves to `lab.html`, and `design-system.html` shows every part. The Vite build lists all three.
