@@ -162,6 +162,50 @@ export function selectField<T extends string>(o: { id: string; label: string; op
   return { el, select, get value() { return select.value as T; } };
 }
 
+export type PeriodChoice = "week" | "month" | "year" | "all" | "dates";
+
+/**
+ * A period: last week, month, year, all, or two dates (the phone's date pickers, shown only for "dates").
+ * `onChange` gets the choice and, for "dates", both days (YYYY-MM-DD) once both are set.
+ */
+export function periodPicker(o: {
+  id: string;
+  label: string;
+  texts: Record<PeriodChoice, string>;
+  fromLabel: string;
+  toLabel: string;
+  bothDates: string; // shown while "dates" is picked without both dates
+  value: PeriodChoice;
+  from?: string;
+  to?: string;
+  /** On every change; "dates" without days means both dates are not set yet, so no period is picked. */
+  onChange?: (choice: PeriodChoice, days?: { from: string; to: string }) => void;
+}) {
+  const from = inputField({ id: `${o.id}-from`, label: o.fromLabel, type: "date", value: o.from });
+  const to = inputField({ id: `${o.id}-to`, label: o.toLabel, type: "date", value: o.to });
+  const dates = h("div", { class: "sm-period-dates" }, from.el, to.el);
+  const pending = h("p", { class: "sm-small" }, o.bothDates);
+  const show = (c: PeriodChoice) => {
+    dates.hidden = c !== "dates";
+    pending.hidden = c !== "dates" || !!(from.value && to.value);
+  };
+  const emit = (c: PeriodChoice) => {
+    show(c);
+    if (c !== "dates") return o.onChange?.(c);
+    o.onChange?.(c, from.value && to.value ? { from: from.value, to: to.value } : undefined);
+  };
+  const seg = segmented<PeriodChoice>({
+    label: o.label,
+    value: o.value,
+    options: (["week", "month", "year", "all", "dates"] as const).map((v) => ({ value: v, text: o.texts[v] })),
+    onChange: emit,
+  });
+  for (const f of [from, to]) f.input.addEventListener("change", () => emit("dates"));
+  show(o.value);
+  const el = h("div", { class: "sm-period" }, h("p", { class: "sm-label" }, o.label), seg.el, dates, pending);
+  return { el, get value() { return seg.value; } };
+}
+
 // ---- surfaces ----
 export const card = (...children: Child[]) => h("div", { class: "sm-card" }, ...children);
 export const overlay = (...children: Child[]) => h("div", { class: "sm-overlay" }, ...children);

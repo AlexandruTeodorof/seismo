@@ -1,5 +1,5 @@
 // What the history screens show, worked out from the store's History. Pure: no DOM or database.
-import { removeJitter } from "../dsp/spectral";
+import { tremorSize } from "../dsp/spectral";
 import type { HandResult } from "../capture/analyzeSession";
 import { handsOf, POSES, type Pose } from "../capture/poses";
 import type { HandLabel } from "../capture/types";
@@ -40,11 +40,11 @@ export function timeline(h: History): TimelineItem[] {
 }
 
 /** The latest recording of this pose that asked for this hand (a redo replaces the one before). */
-function latest(steps: StepWithResult[], pose: Pose, hand: HandLabel): StepWithResult | undefined {
+export function latest(steps: StepWithResult[], pose: Pose, hand: HandLabel): StepWithResult | undefined {
   return steps.filter((s) => s.pose === pose && handsOf(s.hand).includes(hand)).sort((a, b) => a.startedAt.localeCompare(b.startedAt)).at(-1);
 }
 
-function markOf(step: StepWithResult, hand: HandLabel, deviceId: string, all: readonly Recorded[]): Mark {
+export function markOf(step: StepWithResult, hand: HandLabel, deviceId: string, all: readonly Recorded[]): Mark {
   if (!step.result) return "pending";
   const outcome = step.result.hands[hand];
   if (!isMeasured(outcome?.result)) return "problem";
@@ -68,13 +68,16 @@ export function poseMarks(scan: HistoryScan, h: History, all = recorded(h.scans)
 
 /** Every finger, then the wrist: the whole hand's movement in the picture, so phone movement shows in it too (each fingertip
  * is measured against the wrist, which cancels it). */
-export const SHOWN_PARTS: readonly (Finger | "wrist")[] = ["thumb", "index", "middle", "ring", "little", "wrist"];
+/** A fingertip, or the wrist (the whole hand). */
+export type Part = Finger | "wrist";
+
+export const SHOWN_PARTS: readonly Part[] = ["thumb", "index", "middle", "ring", "little", "wrist"];
 
 /** Poses where the thumb is often partly hidden behind the hand, so its numbers are less certain. */
 export const THUMB_HIDDEN_IN: readonly Pose[] = ["pointing", "rest"];
 
 export interface FingerNumbers {
-  finger: Finger | "wrist";
+  finger: Part;
   hz: number | null; // main frequency
   /** Movement in the tremor band, as a % of the hand size (wrist to middle knuckle): with tracking jitter taken out; when
    * uncertain, the size with jitter still in, an upper bound ("at most"), so an unsure number never reads as no tremor. */
@@ -109,12 +112,8 @@ export function fingerNumbers(r: HandResult | undefined, pose?: Pose): FingerNum
     const m = finger === "wrist" ? r.wrist : r.fingers[finger].tip;
     const lessCertain = finger === "thumb" && pose !== undefined && THUMB_HIDDEN_IN.includes(pose);
     if (!m) return { finger, hz: null, sizePct: null, lessCertain, uncertain: null };
-    const raw = m.rmsAmplitude * 100;
-    if (m.jitterRms === null) return { finger, hz: m.peakHz, sizePct: raw, lessCertain, uncertain: "noise_unknown" };
-    const clean = removeJitter(m.rmsAmplitude, m.jitterRms); // as the lab shows it
-    return clean.uncertain
-      ? { finger, hz: m.peakHz, sizePct: raw, lessCertain, uncertain: "small" }
-      : { finger, hz: m.peakHz, sizePct: clean.rms * 100, lessCertain, uncertain: null };
+    const size = tremorSize(m, r.sourceFps); // as the lab shows it
+    return { finger, hz: m.peakHz, sizePct: size.rms * 100, lessCertain, uncertain: size.uncertain };
   });
 }
 

@@ -78,5 +78,16 @@ mc = [
                 other=mix([(9.0, 1.0)], noise=1.0)),
 ]
 dump("metrics.json", {"cases": mc})
+
+# T9 fix b: a 6 Hz tremor along one direction, a ten times larger slow drift along another, noise on both
+a = np.pi / 5
+trem = 0.01 * np.sin(2 * np.pi * 6.0 * T)
+drift = 0.1 * np.sin(2 * np.pi * 0.3 * T)
+ax_x = np.array(rnd(trem * np.cos(a) + drift + 0.002 * rng.standard_normal(N)))
+ax_y = np.array(rnd(trem * np.sin(a) + 0.002 * rng.standard_normal(N)))
+dump("axis.json", {"cases": [{"name": "tremor_vs_drift", "fs": FS, "lo": 2, "hi": 20, "x": rnd(ax_x), "y": rnd(ax_y),
+                               "output": rnd(r.along_tremor_axis(ax_x, ax_y, FS, 2, 20))}]})
+# a tremor with a strong second harmonic: the harmonic is not counted as jitter
+dump("harmonic.json", {"cases": [metric_case("sine3_with_harmonic", mix([(3.0, 1.0), (6.0, 0.4), (9.0, 0.3)], noise=0.05), 2, 20)]})
 for c in mc:
     print(c["name"], c["peakHz"], c["regularity"], c["spectralEntropy"], c.get("coherence"))

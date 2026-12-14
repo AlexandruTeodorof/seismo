@@ -36,12 +36,15 @@ const JITTER_FROM_HZ = 6.5;
 
 /**
  * Tracking jitter (RMS over the band): the typical (median) level of the fast bins, taken as flat
- * across the band. The peak +/- 1 Hz is left out so that a fast tremor is not taken for jitter; the
+ * across the band. The peak and its harmonics (2x, 3x) +/- 1 Hz are left out so that a fast tremor, or the faster
+ * part of a slower one, is not taken for jitter; the
  * last 0.5 Hz, so that the band-pass roll-off does not lower the level.
  */
 function jitterRms(f: Float64Array, p: Float64Array, band: [number, number], peakHz: number): number | null {
   const v: number[] = [];
-  for (const i of bandIndices(f, [JITTER_FROM_HZ, band[1] - 0.5])) if (Math.abs(f[i]! - peakHz) > 1) v.push(p[i]!);
+  for (const i of bandIndices(f, [JITTER_FROM_HZ, band[1] - 0.5])) {
+    if ([1, 2, 3].every((k) => Math.abs(f[i]! - k * peakHz) > 1)) v.push(p[i]!);
+  }
   if (v.length === 0) return null;
   v.sort((a, b) => a - b);
   const m = v.length >> 1;
@@ -55,6 +58,31 @@ function jitterRms(f: Float64Array, p: Float64Array, band: [number, number], pea
  */
 export function removeJitter(rms: number, jitter: number): { rms: number; uncertain: boolean } {
   return { rms: Math.sqrt(Math.max(0, rms * rms - jitter * jitter)), uncertain: rms * rms <= 2 * jitter * jitter };
+}
+
+/**
+ * How much of a sine at `hz` survives linear resampling from `sourceFps` (T9 fix a): the triangle kernel's response,
+ * sinc^2(hz / sourceFps). Checked on synthetic hands to within 1% inside the band (it under-corrects only near the band's
+ * top, where the band-pass also cuts).
+ */
+export function interpolationGain(hz: number, sourceFps: number): number {
+  const v = (Math.PI * hz) / sourceFps;
+  return v === 0 ? 1 : (Math.sin(v) / v) ** 2;
+}
+
+export type TremorSize = { rms: number; uncertain: null | "small" | "noise_unknown" };
+
+/**
+ * The tremor's size (RMS, relative): tracking jitter taken out, then divided by the resampling loss at the peak. Only the
+ * tremor is corrected; jitter is estimated as before (checked on the photo test), so that check still holds.
+ * Uncertain ("small": jitter is at least half of it; "noise_unknown": jitter could not be estimated): the size with jitter
+ * still in, corrected the same way, an upper bound, so an unsure number never reads as no tremor.
+ */
+export function tremorSize(m: Pick<SpectralMetrics, "rmsAmplitude" | "jitterRms" | "peakHz">, sourceFps: number): TremorSize {
+  const gain = interpolationGain(m.peakHz, sourceFps);
+  if (m.jitterRms === null) return { rms: m.rmsAmplitude / gain, uncertain: "noise_unknown" };
+  const clean = removeJitter(m.rmsAmplitude, m.jitterRms);
+  return clean.uncertain ? { rms: m.rmsAmplitude / gain, uncertain: "small" } : { rms: clean.rms / gain, uncertain: null };
 }
 
 export function spectralMetrics(

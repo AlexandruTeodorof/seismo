@@ -1,29 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { HandResult } from "../capture/analyzeSession";
-import type { Pose, StepHand } from "../capture/poses";
 import type { HandMetrics } from "../dsp/analyze";
 import { FINGERS } from "../dsp/types";
-import type { History, Milestone, Series, StepWithResult } from "../store/types";
+import type { History, Milestone, Series } from "../store/types";
+import { FAST, measured, scan, step, tip } from "../test/history";
 import { daysSince, fingerNumbers, poseMarks, scanDetail, timeline, type HistoryScan } from "./historyModel";
-
-const tip = (peakHz: number, rmsAmplitude: number, jitterRms: number | null = 0) => ({ peakHz, rmsAmplitude, jitterRms }) as NonNullable<HandMetrics["fingers"]["index"]["tip"]>;
-const measured = (hz = 6, size = 0.02): HandMetrics =>
-  ({ valid: true, wrist: tip(hz, size / 4), fingers: Object.fromEntries(FINGERS.map((f) => [f, { tip: tip(hz, f === "index" ? size / 10 : size), flexion: {} }])) }) as unknown as HandMetrics;
-const FRAME = { size: 0.2, palm: 0.8 };
-
-let n = 0;
-function step(scanId: string, pose: Pose, hand: StepHand, at: string, results: Partial<Record<"left" | "right", HandResult>> | null, over: Partial<StepWithResult> = {}): StepWithResult {
-  const id = `st${n++}`;
-  const s: StepWithResult = { id, scanId, pose, hand, orientation: "portrait", phoneMoved: false, startedAt: at, aborted: null, frameCount: 900, ...over };
-  if (results) {
-    s.result = { stepId: id, algorithmVersion: "x", hands: Object.fromEntries(Object.entries(results).map(([k, r]) => [k, { result: r, framing: FRAME }])) };
-  }
-  return s;
-}
-
-function scan(id: string, startedAt: string, steps: StepWithResult[], over: Partial<HistoryScan> = {}): HistoryScan {
-  return { id, startedAt, utcOffsetMin: 120, deviceId: "d", rating: 4, comment: "", lastMedication: null, durationS: 30, pointing: "together", skipped: [], appVersion: "dev", steps, ...over };
-}
 
 const series = (id: string, startedAt: string): Series => ({ id, startedAt, deviceId: "d", note: "", reference: {}, repeatable: null });
 const milestone = (id: string, date: string): Milestone => ({ id, date, type: "injection", name: "Botox", dose: "", note: "" });
@@ -107,7 +87,7 @@ describe("scanDetail", () => {
   it("has no numbers for a hand that was not measured", () => {
     // tracking jitter is taken out (squares add): 5% with 3% jitter is 4%; mostly jitter, or jitter unknown: uncertain
     const withJitter = (rms: number, jitter: number | null) =>
-      fingerNumbers({ valid: true, wrist: tip(6, rms, jitter), fingers: Object.fromEntries(FINGERS.map((f) => [f, { tip: tip(6, rms, jitter), flexion: {} }])) } as unknown as HandMetrics)![0]!;
+      fingerNumbers({ valid: true, sourceFps: FAST, wrist: tip(6, rms, jitter), fingers: Object.fromEntries(FINGERS.map((f) => [f, { tip: tip(6, rms, jitter), flexion: {} }])) } as unknown as HandMetrics)![0]!;
     expect(withJitter(0.05, 0.03)).toMatchObject({ sizePct: expect.closeTo(4, 9), uncertain: null });
     // mostly jitter: the size with jitter still in, an upper bound, never a clamped 0
     expect(withJitter(0.002, 0.003)).toMatchObject({ sizePct: expect.closeTo(0.2, 9), uncertain: "small" });

@@ -57,11 +57,21 @@ def spectral_entropy(f, p, lo, hi):
 
 
 def jitter_rms(f, p, fp, lo, hi):
-    """Jitter RMS: median PSD of the fast bins (6.5 Hz to hi - 0.5, not within 1 Hz of fp) over the whole band."""
-    fast = _band(f, 6.5, hi - 0.5) & (np.abs(f - fp) > 1.0)
+    """Jitter RMS: median PSD of the fast bins (6.5 Hz to hi - 0.5, not within 1 Hz of fp, 2 fp or 3 fp) over the whole band."""
+    fast = _band(f, 6.5, hi - 0.5)
+    for k in (1, 2, 3):
+        fast &= np.abs(f - k * fp) > 1.0
     if not fast.any():
         return None
     return float(np.sqrt(np.median(p[fast]) * (hi - lo)))
+
+
+def along_tremor_axis(x, y, fs, lo, hi):
+    """Raw x, y (mean removed) projected on the principal axis of the band-passed x, y (T9 fix b)."""
+    fx, fy = bandpass(x, fs, lo, hi), bandpass(y, fs, lo, hi)
+    w, v = np.linalg.eigh(np.cov(np.vstack([fx, fy])))
+    u = v[:, np.argmax(w)]
+    return (x - x.mean()) * u[0] + (y - y.mean()) * u[1]
 
 
 def coherence_at(x, y, fs, f0):

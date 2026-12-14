@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { removeJitter, spectralMetrics } from "./spectral";
+import { interpolationGain, removeJitter, spectralMetrics, tremorSize } from "./spectral";
 import { loadFixture } from "../test/fixtures";
 import { sine, addNoise, rng } from "./synth";
 
@@ -15,6 +15,19 @@ describe("spectralMetrics vs SciPy", () => {
       expect(Math.abs(m.regularity - c.regularity)).toBeLessThan(0.01);
       expect(Math.abs(m.spectralEntropy - c.spectralEntropy)).toBeLessThan(0.01);
       expect(Math.abs(m.jitterRms! / c.jitterRms - 1)).toBeLessThan(0.01);
+    });
+  }
+});
+
+describe("jitter leaves out the tremor's harmonics, vs SciPy", () => {
+  const { cases } = loadFixture("harmonic");
+  for (const c of cases) {
+    it(c.name, () => {
+      const m = spectralMetrics(Float64Array.from(c.input), c.fs, [c.lo, c.hi])!;
+      expect(Math.abs(m.peakHz - c.peakHz)).toBeLessThan(0.01);
+      expect(Math.abs(m.jitterRms! / c.jitterRms - 1)).toBeLessThan(0.01);
+      // the 6 and 9 Hz parts belong to the tremor: the jitter stays near the small noise, far below the movement
+      expect(m.jitterRms! / m.rmsAmplitude).toBeLessThan(0.15);
     });
   }
 });
@@ -91,5 +104,26 @@ describe("removeJitter", () => {
   });
   it("never goes below zero", () => {
     expect(removeJitter(0.002, 0.003)).toEqual({ rms: 0, uncertain: true });
+  });
+});
+
+describe("tremorSize (T9 fix a)", () => {
+  it("the resampling loss is sinc^2 of the tremor's frequency over the camera rate", () => {
+    expect(interpolationGain(0, 30)).toBe(1);
+    expect(interpolationGain(6, 24)).toBeCloseTo(0.811, 3); // measured on a synthetic hand: 81.3% kept
+    expect(interpolationGain(6, 30)).toBeCloseTo(0.875, 3); // measured: 87.5%
+  });
+
+  it("takes the jitter out, then corrects only the tremor for the loss", () => {
+    const g = interpolationGain(6, 24);
+    const s = tremorSize({ rmsAmplitude: 0.05, jitterRms: 0.03, peakHz: 6 }, 24);
+    expect(s.rms).toBeCloseTo(0.04 / g, 9);
+    expect(s.uncertain).toBeNull();
+  });
+
+  it("when unsure, gives an upper bound (the size with jitter in, corrected), never a clamped 0", () => {
+    const g = interpolationGain(6, 24);
+    expect(tremorSize({ rmsAmplitude: 0.002, jitterRms: 0.003, peakHz: 6 }, 24)).toEqual({ rms: 0.002 / g, uncertain: "small" });
+    expect(tremorSize({ rmsAmplitude: 0.05, jitterRms: null, peakHz: 6 }, 24)).toEqual({ rms: 0.05 / g, uncertain: "noise_unknown" });
   });
 });

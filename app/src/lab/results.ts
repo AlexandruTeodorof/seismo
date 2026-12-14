@@ -2,7 +2,7 @@
 import type { HandResult, SessionAnalysis } from "../capture/analyzeSession";
 import { serializeSession, type Session } from "../capture/session";
 import type { SignalMetrics } from "../dsp/analyze";
-import { removeJitter } from "../dsp/spectral";
+import { tremorSize } from "../dsp/spectral";
 import { FINGERS } from "../dsp/types";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): HTMLElementTagNameMap[K] {
@@ -21,13 +21,14 @@ function row(cells: string[], header = false): HTMLTableRowElement {
 
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${(v * 100).toFixed(2)}%`);
 
-function jitterRemoved(m: SignalMetrics | null): string {
-  if (!m || m.jitterRms === null) return "—";
-  const r = removeJitter(m.rmsAmplitude, m.jitterRms);
-  return pct(r.rms) + (r.uncertain ? " uncertain" : "");
+/** The size the app shows: jitter removed and the resampling loss corrected (an upper bound, "at most", when uncertain). */
+function tremor(m: SignalMetrics | null, sourceFps: number): string {
+  if (!m) return "—";
+  const r = tremorSize(m, sourceFps);
+  return (r.uncertain ? "≤ " : "") + pct(r.rms) + (r.uncertain ? " uncertain" : "");
 }
 
-function signalRow(name: string, m: SignalMetrics | null): HTMLTableRowElement {
+function signalRow(name: string, m: SignalMetrics | null, sourceFps: number): HTMLTableRowElement {
   return row([
     name,
     fmt(m?.peakHz, 2),
@@ -35,7 +36,7 @@ function signalRow(name: string, m: SignalMetrics | null): HTMLTableRowElement {
     fmt(m?.tsi, 2),
     pct(m?.rmsAmplitude),
     pct(m?.jitterRms),
-    jitterRemoved(m),
+    tremor(m, sourceFps),
     pct(m?.slowRms),
   ]);
 }
@@ -58,9 +59,9 @@ function handSection(label: string, r: HandResult): HTMLElement {
   }
   sec.append(el("p", `sourceFps ${r.sourceFps.toFixed(1)}   missingFraction ${(r.missingFraction * 100).toFixed(1)}%`));
   const table = el("table");
-  table.append(row(["signal", "peak Hz", "regularity", "TSI", "movement", "jitter", "jitter removed", "slow (0.5-2 Hz)"], true));
-  table.append(signalRow("wrist", r.wrist));
-  for (const f of FINGERS) table.append(signalRow(`${f} tip`, r.fingers[f].tip));
+  table.append(row(["signal", "peak Hz", "regularity", "TSI", "movement", "jitter", "tremor (jitter out, loss corrected)", "slow (0.5-2 Hz)"], true));
+  table.append(signalRow("wrist", r.wrist, r.sourceFps));
+  for (const f of FINGERS) table.append(signalRow(`${f} tip`, r.fingers[f].tip, r.sourceFps));
   sec.append(table);
   return sec;
 }

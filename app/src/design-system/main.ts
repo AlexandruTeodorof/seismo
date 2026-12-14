@@ -1,11 +1,12 @@
 // /design-system: every part of the app, built from the same code the screens use. Add each new part here.
 import "../ui/seismo.css";
 import { planSteps, placements, POSES } from "../capture/poses";
-import { badge, button, card, countdown, dots, iconButton, inputField, mark, metricTable, overlay, ratingScale, recordButton, scanCard, segmented, selectField, sheet, stepRow, textField, timelineRow } from "../ui/components";
+import { badge, button, card, countdown, dots, iconButton, inputField, mark, metricTable, overlay, ratingScale, recordButton, periodPicker, scanCard, segmented, selectField, sheet, stepRow, textField, timelineRow } from "../ui/components";
 import { h, type Child } from "../ui/dom";
 import { ghostPoints } from "../capture/ghost";
 import { ghostHand, placeGhost, poseTile } from "../ui/ghostHand";
 import { handLines } from "../ui/handLines";
+import { trendChart } from "../ui/trendChart";
 import { pageTranslator, type Key } from "../ui/i18n";
 import { icon, ICON_NAMES } from "../ui/icons";
 import { langSwitch } from "../ui/langSwitch";
@@ -222,7 +223,56 @@ function render(): void {
           inputField({ id: "ds-name", label: "Name · optional", placeholder: "e.g. Botox, propranolol" }).el)),
       ),
     ),
+    section("dsGraphs", true,
+      grid(340,
+        item(".sm-h2 · trendChart() · movement, log scale · sample data, not a recording", h("div", { class: "sm-stack", style: "gap:10px" }, h("h2", { class: "sm-h2" }, "Middle · Fingers up"), sampleMovement())),
+        item("trendChart() · rating, 0 to 10 · sample data", sampleRating()),
+        item("trendChart() · empty", trendChart({ ...CHART_TEXT, ariaLabel: "Movement", log: true, lines: [], marks: [], format: (v) => `${v}` }).el),
+        item("periodPicker()", h("div", { class: "sm-stack", style: "gap:14px" },
+          periodPicker({ id: "ds-p1", label: "Period shown", texts: PERIOD_TEXT, fromLabel: "From", toLabel: "To", bothDates: "Pick both dates.", value: "month" }).el,
+          periodPicker({ id: "ds-p2", label: "Usual range from", texts: PERIOD_TEXT, fromLabel: "From", toLabel: "To", bothDates: "Pick both dates.", value: "dates", from: "2026-12-01", to: "2026-12-20" }).el)),
+      ),
+    ),
   );
+}
+
+// ---- sample charts: invented numbers, labelled as such ----
+const PERIOD_TEXT = { week: "Week", month: "Month", year: "Year", all: "All", dates: "Dates" };
+const CHART_TEXT = {
+  dateLabel: (at: number) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" }).format(at),
+  dayTick: (at: number) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(at), emptyText: "No scans with this pose in this period.", hint: "Touch the chart to read a scan." };
+const DAY = 86_400_000;
+const T0 = Date.UTC(2026, 11, 1, 8);
+const wave = (i: number, base: number, k: number) => base * (1 + 0.25 * Math.sin(i * k));
+
+function sampleMovement(): HTMLElement {
+  const right = Array.from({ length: 28 }, (_, i) => ({ at: T0 + i * DAY, value: wave(i, i < 18 ? 2.4 : 1.2, 1.3), hollow: i === 9 || i === 22 }));
+  const left = Array.from({ length: 28 }, (_, i) => ({ at: T0 + i * DAY, value: wave(i, 0.35, 0.9), hollow: false }));
+  return trendChart({
+    ...CHART_TEXT,
+    ariaLabel: "Sample: movement of the middle finger, both hands",
+    log: true,
+    format: (v) => `${v < 1 ? v.toFixed(2) : v.toFixed(1)}%`,
+    lines: [
+      { key: "right", label: "R", points: right, band: { low: 2.0, high: 2.8, median: 2.4 } },
+      { key: "left", label: "L", points: left, band: { low: 0.3, high: 0.4, median: 0.35 } },
+    ],
+    marks: [{ at: T0 + 17.5 * DAY, label: "Injection" }],
+  }).el;
+}
+
+function sampleRating(): HTMLElement {
+  const pts = Array.from({ length: 28 }, (_, i) => ({ at: T0 + i * DAY, value: Math.round(wave(i, i < 18 ? 6 : 4, 0.7)), hollow: false }));
+  return trendChart({
+    ...CHART_TEXT,
+    ariaLabel: "Sample: rating",
+    log: false,
+    yRange: [0, 10],
+    height: 140,
+    format: (v) => String(Math.round(v)),
+    lines: [{ key: "rating", label: "Rating", points: pts }],
+    marks: [{ at: T0 + 17.5 * DAY, label: "Injection" }],
+  }).el;
 }
 
 tr.onChange(render);

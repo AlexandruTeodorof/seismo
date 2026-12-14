@@ -1,3 +1,4 @@
+import { alongTremorAxis, type XY } from "./axis";
 import { butterBandpass, butterLowpass, tremorBand } from "./butter";
 import { coherenceAt } from "./coherence";
 import { sosFiltfilt } from "./filtfilt";
@@ -50,6 +51,14 @@ type Resampled = UniformSignal & { sourceFps: number };
 function uniform(t: Float64Array, x: Float64Array): Resampled {
   const c = cleanTimestamps(t, x);
   return resampleUniform(c.t, c.x, fs);
+}
+
+/** x and y on the same grid, then the movement along the tremor's direction (as one signal). */
+function uniformAlongAxis(t: Float64Array, p: XY, sourceFps: number): Resampled {
+  const rx = uniform(t, p.x), ry = uniform(t, p.y);
+  const band = tremorBand(sourceFps);
+  if (rx.x.length < MIN_SAMPLES || !(band[1] > band[0])) return rx; // too short to measure: signalMetrics returns null
+  return { ...rx, x: alongTremorAxis({ x: rx.x, y: ry.x }, band, fs) };
 }
 
 function rms(x: Float64Array): number {
@@ -145,13 +154,13 @@ export function analyzeHand(frames: LandmarkFrame[]): HandMetrics | Insufficient
   if (sig === null) return { reason: "too_short" };
 
   // Every signal shares sig.t, so all resample onto the same grid.
-  const wristR = uniform(sig.t, sig.wrist);
+  const wristR = uniformAlongAxis(sig.t, sig.wrist, sourceFps);
   if (wristR.x.length < MIN_SAMPLES) return { reason: "too_short" };
 
   const fingers = {} as HandMetrics["fingers"];
   const filteredTips = {} as Record<Finger, Float64Array | null>;
   for (const f of FINGERS) {
-    const tip = signalMetrics(uniform(sig.t, sig.fingers[f].tip), sourceFps);
+    const tip = signalMetrics(uniformAlongAxis(sig.t, sig.fingers[f].tip, sourceFps), sourceFps);
     filteredTips[f] = tip?.filtered ?? null;
     const angle = uniform(sig.t, sig.fingers[f].flexionDeg);
     fingers[f] = {

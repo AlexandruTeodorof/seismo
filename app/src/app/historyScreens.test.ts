@@ -9,8 +9,10 @@ import { scanDetail, type HistoryScan } from "./historyModel";
 import { historyScreen } from "./historyScreen";
 import { scanDetailScreen } from "./scanDetailScreen";
 
+// A camera so fast that resampling loses nothing (gain 1), so the sizes below are the plain ones.
+const FAST = 1e9;
 const tr = new Translator("en");
-const measured = { valid: true, fingers: Object.fromEntries(FINGERS.map((f) => [f, { tip: { peakHz: 6.04, rmsAmplitude: 0.0283, jitterRms: 0 }, flexion: {} }])) } as unknown as HandMetrics;
+const measured = { valid: true, sourceFps: FAST, fingers: Object.fromEntries(FINGERS.map((f) => [f, { tip: { peakHz: 6.04, rmsAmplitude: 0.0283, jitterRms: 0 }, flexion: {} }])) } as unknown as HandMetrics;
 const step: StepWithResult = {
   id: "st", scanId: "a", pose: "fingers_up", hand: "right", orientation: "portrait", phoneMoved: false, startedAt: "2026-12-21T08:01:00.000Z", aborted: null, frameCount: 900,
   result: { stepId: "st", algorithmVersion: "x", hands: { right: { result: measured, framing: { size: 0.2, palm: 0.8 } } } },
@@ -27,10 +29,10 @@ const click = (root: ParentNode, text: string) => [...root.querySelectorAll("but
 afterEach(() => document.body.replaceChildren());
 
 describe("historyScreen", () => {
-  const on = { back: noop, newScan: noop, openScan: vi.fn(), milestone: vi.fn(), backup: async () => "saved" as const };
+  const on = { back: noop, newScan: noop, openScan: vi.fn(), milestone: vi.fn(), backup: async () => "saved" as const, graphs: vi.fn(), restore: vi.fn(async () => "From the backup: 2 scans") };
 
   it("shows each scan with its date, rating, comment and what each pose holds, in words for screen readers", () => {
-    const el = historyScreen(tr, history, null, on);
+    const el = historyScreen(tr, history, null, undefined, on);
     const card = el.querySelector(".sm-scan-card")!;
     expect(card.textContent).toContain("Mon 21 Dec · 10:00"); // where it was made: UTC+2
     expect(card.textContent).toContain("after coffee");
@@ -46,8 +48,25 @@ describe("historyScreen", () => {
     expect(on.milestone).toHaveBeenCalledWith(ms);
   });
 
+  it("restores a picked backup file and shows the outcome; a notice shows at the top", async () => {
+    const el = historyScreen(tr, history, null, "Added 2 scans", on);
+    expect(el.querySelector(".sm-card [role=status]")!.textContent).toBe("Added 2 scans");
+    const input = el.querySelector<HTMLInputElement>("input[type=file]")!;
+    const file = new File(["{}"], "seismo-backup.json");
+    Object.defineProperty(input, "files", { value: [file] });
+    input.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(el.textContent).toContain("From the backup: 2 scans"));
+    expect(on.restore).toHaveBeenCalledWith(file);
+  });
+
+  it("opens the graphs", () => {
+    const el = historyScreen(tr, history, null, undefined, on);
+    [...el.querySelectorAll("button")].find((b) => b.textContent === "Graphs")!.click();
+    expect(on.graphs).toHaveBeenCalled();
+  });
+
   it("asks for a first backup, and says when it was saved", async () => {
-    const el = historyScreen(tr, history, null, on);
+    const el = historyScreen(tr, history, null, undefined, on);
     expect(el.textContent).toContain("No backup yet");
     expect(el.textContent).toContain("Save a first copy now");
     click(el, "Save");
@@ -57,7 +76,7 @@ describe("historyScreen", () => {
 
   it("offers a second tap when the phone wants one before sharing the file, and says nothing failed", async () => {
     const backup = vi.fn<() => Promise<"tap_again" | "saved">>().mockResolvedValueOnce("tap_again").mockResolvedValueOnce("saved");
-    const el = historyScreen(tr, history, null, { ...on, backup });
+    const el = historyScreen(tr, history, null, undefined, { ...on, backup });
     click(el, "Save");
     await vi.waitFor(() => expect(el.textContent).toContain("The file is ready: tap Share to save it."));
     expect(el.textContent).not.toContain("could not be saved");

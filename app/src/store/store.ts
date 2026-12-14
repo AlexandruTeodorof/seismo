@@ -2,9 +2,12 @@
 import type { Pose, StepHand } from "../capture/poses";
 import type { Session } from "../capture/session";
 import { ALGORITHM_VERSION } from "../dsp/types";
-import { BackupWriter } from "./backup";
+import { BackupWriter, type Counts } from "./backup";
+import { readBackup } from "./restore";
 import { SeismoDb } from "./db";
-import { type History, type Milestone, type Scan, type Series, type Step, type StepResult, type StepWithResult } from "./types";
+import { TABLES, type History, type Milestone, type Scan, type Series, type Step, type StepResult, type StepWithResult } from "./types";
+
+const zeroCounts = (): Counts => Object.fromEntries(TABLES.map((t) => [t, 0])) as Counts;
 
 export type NewScan = Pick<Scan, "rating" | "comment" | "lastMedication" | "durationS" | "pointing">;
 export type NewStep = Pick<Step, "pose" | "hand" | "orientation" | "phoneMoved">;
@@ -180,6 +183,42 @@ export class Store {
 
   // ---- backup ----
   /** One file with everything. Once the user has really kept it, call markBackedUp. */
+  /**
+   * Adds a backup's records to this phone's: read once to check the file is whole (nothing is written if not), then
+   * again to add each record that is not here yet. Nothing here is changed or deleted. Recordings analysed with an
+   * older algorithm are analysed again by tidyUp.
+   */
+  async restoreBackup(file: Blob): Promise<{ added: Counts; kept: Counts; error?: unknown }> {
+    const added = zeroCounts(), kept = zeroCounts();
+    try {
+      await readBackup(file, () => {});
+    } catch (error) {
+      return { added, kept, error }; // nothing written
+    }
+    // Recordings come last in the file, so a failure while adding (a full disk) can leave steps without their
+    // recording: the caller says what was added, and adding the same file again finishes it.
+    try {
+      await this.addAll(file, added, kept);
+    } catch (error) {
+      return { added, kept, error };
+    }
+    return { added, kept };
+  }
+
+  private async addAll(file: Blob, added: Counts, kept: Counts): Promise<void> {
+    await readBackup(file, async (r) => {
+      const table = this.db.table(r.table);
+      const key = "id" in r.row ? r.row.id : r.row.stepId;
+      await this.db.transaction("rw", table, async () => {
+        if (await table.get(key)) kept[r.table]++;
+        else {
+          await table.add(r.row);
+          added[r.table]++;
+        }
+      });
+    });
+  }
+
   async exportBackup(now = new Date()): Promise<{ blob: Blob; fileName: string }> {
     const { db } = this;
     const out = new BackupWriter();

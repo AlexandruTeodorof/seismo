@@ -1,0 +1,1 @@
+Made from the Inter and JetBrains Mono files one folder up (SIL Open Font License 1.1, licences here): latin and latin-ext merged and pinned to one weight, for the PDF report. Build: brand/build/pdf_fonts.py

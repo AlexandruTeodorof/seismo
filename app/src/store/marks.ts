@@ -40,6 +40,7 @@ const median = (xs: number[]) => {
  * marked, and left out of the usual framing. Series are ignored on purpose: since 2026-12-14 nothing starts a new one (the first scan does).
  */
 export function differentFraming(step: Step, result: StepResult | undefined, deviceId: string, all: readonly Recorded[]): Partial<Record<HandLabel, boolean | null>> {
+  const index = indexOf(all);
   const out: Partial<Record<HandLabel, boolean | null>> = {};
   for (const hand of handsOf(step.hand)) {
     if (step.phoneMoved) {
@@ -51,24 +52,57 @@ export function differentFraming(step: Step, result: StepResult | undefined, dev
       out[hand] = null;
       continue;
     }
-    const same = (r: Recorded) => r.deviceId === deviceId && r.step.pose === step.pose && r.step.hand === step.hand;
-    const earlier = all
-      // earlier scans only, and only their last try of this pose (a redone try was often badly framed); never one the
-      // user said was made after moving the phone
-      .filter((r) => same(r) && r.step.scanId !== step.scanId && !r.step.phoneMoved && r.step.startedAt < step.startedAt)
-      .filter((r) => !all.some((o) => same(o) && o.step.scanId === r.step.scanId && o.step.startedAt > r.step.startedAt))
-      .flatMap((r) => {
-        const o = r.result?.hands[hand];
-        return o?.framing && isMeasured(o.result) ? [{ at: r.step.startedAt, framing: o.framing }] : [];
-      })
-      .sort((a, b) => b.at.localeCompare(a.at))
-      .slice(0, RECENT_FRAMINGS);
-    out[hand] = earlier.length === 0 ? false : !sameFraming(own.framing, { size: median(earlier.map((e) => e.framing.size)), palm: median(earlier.map((e) => e.framing.palm)) });
+    // earlier scans only, and only their last try of this pose (a redone try was often badly framed); never one the
+    // user said was made after moving the phone; newest first, up to RECENT_FRAMINGS
+    const tries = index.get(keyOf(deviceId, step)) ?? [];
+    const earlier: { size: number; palm: number }[] = [];
+    for (let i = tries.length - 1; i >= 0 && earlier.length < RECENT_FRAMINGS; i--) {
+      const r = tries[i]!;
+      if (r.step.startedAt >= step.startedAt || r.step.scanId === step.scanId || r.step.phoneMoved) continue;
+      const o = r.result?.hands[hand];
+      if (o?.framing && isMeasured(o.result)) earlier.push(o.framing);
+    }
+    out[hand] = earlier.length === 0 ? false : !sameFraming(own.framing, { size: median(earlier.map((e) => e.size)), palm: median(earlier.map((e) => e.palm)) });
   }
   return out;
 }
 
-/** Every stored recording of a history, for differentFraming. */
-export function recorded(scans: readonly { deviceId: string; steps: readonly (Step & { result?: StepResult })[] }[]): Recorded[] {
-  return scans.flatMap((s) => s.steps.map((step) => ({ step, result: step.result, deviceId: s.deviceId })));
+const keyOf = (deviceId: string, step: Pick<Step, "pose" | "hand">) => `${deviceId}|${step.pose}|${step.hand}`;
+
+/**
+ * Each scan's last try per device, pose and step hand, oldest first: built once per list of recordings, so a history
+ * of a year is not searched again for every point of a graph or a PDF.
+ */
+const indexes = new WeakMap<readonly Recorded[], Map<string, Recorded[]>>();
+function indexOf(all: readonly Recorded[]): Map<string, Recorded[]> {
+  let index = indexes.get(all);
+  if (index) return index;
+  const last = new Map<string, Recorded>(); // key + scan -> its last try
+  for (const r of all) {
+    const k = `${keyOf(r.deviceId, r.step)}|${r.step.scanId}`;
+    const was = last.get(k);
+    if (!was || r.step.startedAt > was.step.startedAt) last.set(k, r);
+  }
+  index = new Map();
+  for (const r of last.values()) {
+    const k = keyOf(r.deviceId, r.step);
+    if (!index.has(k)) index.set(k, []);
+    index.get(k)!.push(r);
+  }
+  for (const list of index.values()) list.sort((a, b) => a.step.startedAt.localeCompare(b.step.startedAt));
+  indexes.set(all, index);
+  return index;
+}
+
+type Scans = readonly { deviceId: string; steps: readonly (Step & { result?: StepResult })[] }[];
+const recordedOf = new WeakMap<Scans, Recorded[]>();
+
+/** Every stored recording of a history, for differentFraming; the same list for the same scans, so its index is reused. */
+export function recorded(scans: Scans): Recorded[] {
+  let all = recordedOf.get(scans);
+  if (!all) {
+    all = scans.flatMap((s) => s.steps.map((step) => ({ step, result: step.result, deviceId: s.deviceId })));
+    recordedOf.set(scans, all);
+  }
+  return all;
 }

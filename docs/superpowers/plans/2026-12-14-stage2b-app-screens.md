@@ -35,7 +35,7 @@ Mockups: the design canvas "Seismo scan screens" (founder's Claude account). Bra
 - Milestones, and backup with a reminder after 7 days. ("Phone setup changed" was dropped.)
 - `discardAbandoned` made safe when the app is open in two tabs.
 
-### D: graphs
+### D: graphs (built; plan `2026-12-14-stage-d-graphs.md`, decisions in `docs/stage2-notes.md`)
 - Movement size and rating on shared dates, with milestones as lines.
 - A pose, hand and finger selector, the usual range, and the data table for the neurologist.
 - Backup restore that reads the file one line at a time.

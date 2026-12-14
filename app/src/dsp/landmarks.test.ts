@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
+import { principalAxis, project, type XY } from "./axis";
 import { handSignals, type LandmarkFrame } from "./landmarks";
+
+const along = (p: XY) => project(p, principalAxis(p));
 import { handXy, openHand, type P } from "../test/hand";
 
 function frame(tS: number, pts: P[]): LandmarkFrame {
@@ -19,7 +22,7 @@ describe("handSignals", () => {
     expect(Array.from(s.t)).toEqual([0, 0.2, 0.3]);
   });
 
-  it("tip signal is the tip–wrist motion along its principal axis, in hand lengths, mean removed", () => {
+  it("tip signal is the tip–wrist motion in hand lengths (shown here along its principal axis, mean removed)", () => {
     const ax = Math.PI / 6;
     const frames: LandmarkFrame[] = [];
     for (let i = 0; i < 120; i++) {
@@ -29,11 +32,11 @@ describe("handSignals", () => {
       frames.push(frame(i / 60, p));
     }
     const s = handSignals(frames)!;
-    const tip = s.fingers.middle.tip;
+    const tip = along(s.fingers.middle.tip);
     const max = Math.max(...tip.map(Math.abs));
     expect(max).toBeCloseTo(0.05, 3);
     expect(tip.reduce((a, b) => a + b, 0) / tip.length).toBeCloseTo(0, 9);
-    expect(Math.max(...s.fingers.index.tip.map(Math.abs))).toBeLessThan(1e-6);
+    expect(Math.max(...along(s.fingers.index.tip).map(Math.abs))).toBeLessThan(1e-6);
   });
 
   it("whole-hand translation appears in the wrist signal, not the tip signals", () => {
@@ -43,8 +46,8 @@ describe("handSignals", () => {
       frames.push(frame(i / 60, openHand().map(([x, y]) => [x + d, y] as P)));
     }
     const s = handSignals(frames)!;
-    expect(Math.max(...s.wrist.map(Math.abs))).toBeCloseTo(0.05, 3);
-    expect(Math.max(...s.fingers.ring.tip.map(Math.abs))).toBeLessThan(1e-5);
+    expect(Math.max(...along(s.wrist).map(Math.abs))).toBeCloseTo(0.05, 3);
+    expect(Math.max(...along(s.fingers.ring.tip).map(Math.abs))).toBeLessThan(1e-5);
   });
 
   it("flexion is the angle between wrist→MCP and MCP→PIP; thumb uses 1→2 and 2→3", () => {

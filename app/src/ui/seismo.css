@@ -28,6 +28,7 @@
 
 /* ---- type (brandbook p.10) ---- */
 .sm-title{font:700 28px/32px var(--sm-font)}
+.sm-h2{margin:0;font:700 18px/24px var(--sm-font)}
 .sm-heading{font:600 20px/26px var(--sm-font)}
 .sm-body{font:400 16px/24px var(--sm-font)}
 .sm-small{font:400 14px/20px var(--sm-font);color:var(--sm-text-2)}
@@ -75,8 +76,8 @@
 .sm-seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;border-radius:var(--sm-radius);background:var(--sm-card);box-shadow:inset 0 0 0 1px var(--sm-border)}
 .sm-seg button{min-height:44px;border:none;border-radius:11px;background:none;color:var(--sm-text-2);font:600 14px/18px var(--sm-font);cursor:pointer;padding:6px 8px}
 .sm-seg button.is-on{background:var(--sm-line);color:var(--sm-text)}
-.sm-field{display:flex;flex-direction:column;gap:8px}
-.sm-field textarea,.sm-field input,.sm-field select{font:400 16px/24px var(--sm-font);color:var(--sm-text);background:var(--sm-card);border:1px solid var(--sm-border);border-radius:var(--sm-radius);padding:12px 14px;resize:none}
+.sm-field{display:flex;flex-direction:column;gap:8px;min-width:0}
+.sm-field textarea,.sm-field input,.sm-field select{width:100%;min-width:0;box-sizing:border-box;font:400 16px/24px var(--sm-font);color:var(--sm-text);background:var(--sm-card);border:1px solid var(--sm-border);border-radius:var(--sm-radius);padding:12px 14px;resize:none}
 .sm-field textarea::placeholder,.sm-field input::placeholder{color:var(--sm-mute)}
 .sm-field input[type=date]{color-scheme:dark;min-height:50px}
 .sm-field select{appearance:none;min-height:50px;background-image:linear-gradient(45deg,transparent 50%,var(--sm-text-2) 50%),linear-gradient(135deg,var(--sm-text-2) 50%,transparent 50%);background-position:calc(100% - 20px) 50%,calc(100% - 14px) 50%;background-size:6px 6px;background-repeat:no-repeat;padding-right:36px}
@@ -155,3 +156,12 @@ html,body{margin:0;min-height:100%;background:var(--sm-bg)}
 .sm-timeline-row{display:flex;gap:12px;align-items:center;padding:10px 14px;border-radius:var(--sm-radius);border:1px dashed var(--sm-border);background:none;color:inherit;font:inherit;text-align:left;width:100%}
 button.sm-timeline-row{cursor:pointer}
 .sm-timeline-icon{width:32px;height:32px;border-radius:16px;background:var(--sm-line);display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--sm-text-2)}
+/* charts (trendChart.ts, on uPlot) */
+.sm-chart{margin:0;display:flex;flex-direction:column;gap:6px}
+.sm-chart-plot{position:relative;width:100%}
+.sm-chart-plot .uplot{font-family:var(--sm-font-mono)}
+.sm-chart-readout{margin:0;min-height:20px;font:500 12px/20px var(--sm-font-mono);color:var(--sm-text-2)}
+.sm-chart-empty{margin:0;height:100%;display:grid;place-items:center;text-align:center;color:var(--sm-text-2);font-size:14px;border:1px dashed var(--sm-border);border-radius:var(--sm-radius)}
+.sm-period{display:flex;flex-direction:column;gap:8px}
+.sm-period-dates{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.sm-period-dates[hidden]{display:none}

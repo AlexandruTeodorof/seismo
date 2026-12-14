@@ -1,4 +1,4 @@
-// Saving the backup file: through the phone's share sheet when it can take a file, else as a download.
+// Saving a file (the backup, the PDF): through the phone's share sheet when it can take a file, else as a download.
 import type { Store } from "../store/store";
 import type { BackupOutcome } from "./historyScreen";
 
@@ -24,22 +24,15 @@ export class ReadyFile {
 type Sharer = Pick<Navigator, "share"> & { canShare?: Navigator["canShare"] };
 
 /**
- * Building the file can take long enough that the phone no longer counts the share as the user's tap; then the file
- * is kept, and the next tap shares it straight away. Refused even then, it is downloaded instead.
+ * Saves a file through the phone's share sheet when it can take one, else as a download. Making the file can take long
+ * enough that the phone no longer counts the share as the user's tap; then the file is kept, and the next tap shares
+ * it straight away. Refused even then, it is downloaded instead.
  */
-export async function shareBackup(
-  store: Pick<Store, "exportBackup" | "markBackedUp">,
-  ready: ReadyFile,
-  nav: Sharer,
-  download: (file: File) => void,
-): Promise<BackupOutcome> {
+export async function shareFile(make: () => Promise<File>, ready: ReadyFile, nav: Sharer, download: (file: File) => void): Promise<BackupOutcome> {
   try {
     let file = ready.take();
     const secondTap = file !== null;
-    if (!file) {
-      const { blob, fileName } = await store.exportBackup();
-      file = new File([blob], fileName, { type: "application/json" });
-    }
+    file ??= await make();
     if (nav.canShare?.({ files: [file] })) {
       try {
         await nav.share({ files: [file], title: file.name });
@@ -54,6 +47,26 @@ export async function shareBackup(
         download(file); // refused even on a fresh tap: this browser won't share files
       }
     } else download(file);
+    return "saved";
+  } catch (e) {
+    console.error("saving a file failed", e);
+    return "failed";
+  }
+}
+
+/** The backup file, shared or downloaded (see shareFile); a saved one is counted as a backup. */
+export async function shareBackup(
+  store: Pick<Store, "exportBackup" | "markBackedUp">,
+  ready: ReadyFile,
+  nav: Sharer,
+  download: (file: File) => void,
+): Promise<BackupOutcome> {
+  const out = await shareFile(async () => {
+    const { blob, fileName } = await store.exportBackup();
+    return new File([blob], fileName, { type: "application/json" });
+  }, ready, nav, download);
+  if (out !== "saved") return out;
+  try {
     await store.markBackedUp();
     return "saved";
   } catch (e) {

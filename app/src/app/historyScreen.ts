@@ -50,6 +50,8 @@ export interface HistoryHandlers {
   openScan(id: string): void;
   milestone(m: Milestone | null): void; // null: a new one
   backup(): Promise<BackupOutcome>;
+  graphs(): void;
+  restore(file: File): Promise<string>; // the message to show
 }
 
 /** tap_again: the file is ready, but the phone wants a fresh tap before it opens the share sheet. */
@@ -80,7 +82,24 @@ export function backupCard(tr: Translator, lastBackupAt: string | null, scanCoun
   );
 }
 
-export function historyScreen(tr: Translator, history: History, lastBackupAt: string | null, on: HistoryHandlers): HTMLElement {
+/** Picks a backup file and restores it; the outcome shows under the button. */
+function restoreButton(tr: Translator, restore: HistoryHandlers["restore"]): HTMLElement {
+  const input = h("input", { type: "file", accept: ".json,application/json", hidden: true });
+  const status = h("p", { class: "sm-small", role: "status", style: "flex-basis:100%" });
+  const btn = button({ label: tr.t("restore"), icon: "backup", variant: "ghost", size: "small", onClick: () => input.click() }) as HTMLButtonElement;
+  input.addEventListener("change", async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    btn.disabled = true;
+    status.textContent = tr.t("restoreWorking");
+    status.textContent = await restore(file);
+    btn.disabled = false;
+    input.value = "";
+  });
+  return h("div", { style: "display:contents" }, btn, input, status);
+}
+
+export function historyScreen(tr: Translator, history: History, lastBackupAt: string | null, notice: string | undefined, on: HistoryHandlers): HTMLElement {
   const t = tr.t.bind(tr);
   const legendItem = (m: HTMLElement, text: string) => h("p", { class: "sm-small", style: "display:flex;align-items:center;gap:6px" }, m, text);
   const items = timeline(history);
@@ -113,9 +132,12 @@ export function historyScreen(tr: Translator, history: History, lastBackupAt: st
     h("div", { style: "display:flex;justify-content:space-between;align-items:center;gap:12px" },
       h("h1", { class: "sm-title" }, t("history")),
       button({ label: t("newScan"), icon: "scan", size: "small", onClick: on.newScan })),
+    notice ? card(h("p", { class: "sm-small", role: "status" }, notice)) : null,
     backupCard(tr, lastBackupAt, history.scans.length, on.backup),
     h("div", { style: "display:flex;flex-wrap:wrap;gap:8px" },
-      button({ label: t("addMilestone"), icon: "flag", variant: "secondary", size: "small", onClick: () => on.milestone(null) })),
+      button({ label: t("graphs"), icon: "trend", variant: "secondary", size: "small", onClick: on.graphs }),
+      button({ label: t("addMilestone"), icon: "flag", variant: "secondary", size: "small", onClick: () => on.milestone(null) }),
+      restoreButton(tr, on.restore)),
     history.scans.length === 0
       ? h("p", { class: "sm-small" }, t("historyEmpty"))
       : h("div", { style: "display:flex;flex-wrap:wrap;gap:8px 14px" },

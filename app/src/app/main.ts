@@ -23,12 +23,15 @@ import { scanDetail } from "./historyModel";
 import { historyScreen } from "./historyScreen";
 import { scanDetailScreen } from "./scanDetailScreen";
 import { holdScan, openScans } from "./scanLock";
-import { ReadyFile, shareBackup } from "./readyFile";
+import { ReadyFile, shareBackup, shareFile } from "./readyFile";
+import type { ReportOptions } from "./report";
+import { reportScreen } from "./reportScreen";
 import { tidyUp } from "./tidyUp";
 import { ratingScreen, type ScanChoice } from "./rating";
 import { ScanController } from "./scanController";
 import { scanScreen, type CameraState, type ScanScreen } from "./scanScreen";
-import { cameraErrorText } from "./text";
+import { cameraErrorText, today } from "./text";
+import { DEFAULT_GRAPHS, graphsScreen, type GraphState } from "./graphsScreen";
 
 const tr = pageTranslator();
 const t = tr.t.bind(tr);
@@ -84,8 +87,12 @@ function warmVoices(): void {
 // ---- screens ----
 let shown = 0; // counts screen changes: a screen still loading is not shown once another has been
 
+let leave: (() => void) | null = null; // the shown screen's clean-up (charts), run when another is shown
+
 function page(...children: HTMLElement[]): void {
   shown++;
+  leave?.();
+  leave = null;
   root.className = "";
   root.replaceChildren(...children);
 }
@@ -98,6 +105,7 @@ function showHome(): void {
       h("div", { class: "sm-stack" }, h("h1", { class: "sm-title" }, t("appTagline"))),
       button({ label: t("startScan"), icon: "scan", block: true, onClick: showRating }),
       button({ label: t("history"), icon: "history", variant: "secondary", block: true, onClick: () => void showHistory() }),
+      button({ label: t("graphs"), icon: "trend", variant: "secondary", block: true, onClick: () => void showGraphs() }),
       reminder,
       button({ label: t("openLab"), icon: "camera", variant: "ghost", block: true, href: "/lab" }),
       h("p", { class: "sm-small", style: "margin-top:auto" }, t("notMedical"))),
@@ -117,20 +125,83 @@ function showHome(): void {
 }
 
 // ---- history ----
-async function showHistory(): Promise<void> {
+async function showHistory(notice?: string): Promise<void> {
   const call = shown;
   const [history, last] = await Promise.all([store.history(), store.lastBackupAt()]);
   if (call !== shown) return; // the user went elsewhere meanwhile
   page(
-    historyScreen(tr, history, last, {
+    historyScreen(tr, history, last, notice, {
       back: showHome,
       newScan: showRating,
       openScan: (id) => void showScan(id),
       milestone: showMilestone,
       backup: saveBackup,
+      graphs: () => void showGraphs(),
+      restore: restoreFrom,
     }),
   );
   onLang = () => void showHistory();
+}
+
+/** Adds a backup's records, then shows the history with them and analyses any recording not analysed yet. */
+async function restoreFrom(file: File): Promise<string> {
+  const call = shown;
+  const out = await store.restoreBackup(file);
+  const { added } = out;
+  const any = Object.values(added).some((n) => n > 0);
+  const why = out.error ? (out.error instanceof Error ? out.error.message : String(out.error)) : "";
+  if (out.error) console.error("restore failed", out.error);
+  const msg = !out.error
+    ? any ? t("restoreDone", { scans: added.scans, milestones: added.milestones }) : t("restoreNothing")
+    : any ? t("restorePartly", { scans: added.scans, milestones: added.milestones, why }) : t("restoreFailed", { why });
+  if (any) runTidyUp();
+  if (any && call === shown) void showHistory(msg); // only if the user is still on the history
+  return msg;
+}
+
+// ---- graphs ----
+const graphState: GraphState = structuredClone(DEFAULT_GRAPHS); // kept while the app is open
+
+async function showGraphs(): Promise<void> {
+  const call = shown;
+  const history = await store.history();
+  if (call !== shown) return;
+  const g = graphsScreen(tr, history, today(), graphState, { back: () => void showHistory(), report: () => void showReport() });
+  page(g.el);
+  leave = g.destroy;
+  onLang = () => void showGraphs();
+}
+
+// ---- the neurologist's PDF ----
+const readyReport = new ReadyFile();
+let readyReportFor = ""; // the options the kept PDF was made with
+
+/** pdf-lib and the PDF fonts load only when a report is made. */
+async function buildReport(o: Omit<ReportOptions, "today" | "appVersion">): Promise<File> {
+  const font = async (n: string) => new Uint8Array(await (await fetch(`/fonts/pdf/${n}.ttf`)).arrayBuffer());
+  const [{ makeReport }, history, regular, bold, mono] = await Promise.all([
+    import("./report"), store.history(), font("Inter-Regular"), font("Inter-Bold"), font("JetBrainsMono-Regular"),
+  ]);
+  const day = today();
+  const bytes = await makeReport(history, { ...o, today: day, appVersion: import.meta.env.VITE_APP_VERSION ?? "dev" }, tr, { regular, bold, mono });
+  return new File([bytes as Uint8Array<ArrayBuffer>], `seismo-report-${day}.pdf`, { type: "application/pdf" });
+}
+
+async function showReport(): Promise<void> {
+  const call = shown;
+  const history = await store.history();
+  if (call !== shown) return;
+  page(reportScreen(tr, history, { period: graphState.shown, part: graphState.part }, {
+    back: () => void showGraphs(),
+    make: (o) => {
+      // a PDF kept for a second tap is only shared for the options it was made with
+      const key = JSON.stringify(o);
+      if (key !== readyReportFor) readyReport.take();
+      readyReportFor = key;
+      return shareFile(() => buildReport(o), readyReport, navigator, download);
+    },
+  }));
+  onLang = () => void showReport();
 }
 
 async function showScan(id: string): Promise<void> {
@@ -163,11 +234,13 @@ function showMilestone(m: Milestone | null): void {
 }
 
 const readyBackup = new ReadyFile();
-const saveBackup = () => shareBackup(store, readyBackup, navigator, (file) => {
+function download(file: File): void {
   const url = URL.createObjectURL(file);
   h("a", { href: url, download: file.name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
-});
+}
+
+const saveBackup = () => shareBackup(store, readyBackup, navigator, download);
 
 function showRating(): void {
   page(ratingScreen(tr, { onBack: showHome, onStart: startScan }));
@@ -386,4 +459,7 @@ document.addEventListener("visibilitychange", () => {
 
 tr.onChange(() => onLang());
 showHome();
-void tidyUp({ store, analyse, openScans, scanning: () => ctrl !== null || (screen !== null && root.contains(screen.el)) });
+function runTidyUp(): void {
+  void tidyUp({ store, analyse, openScans, scanning: () => ctrl !== null || (screen !== null && root.contains(screen.el)) });
+}
+runTidyUp();

@@ -1,3 +1,4 @@
+import type { XY } from "./axis";
 import { FINGERS, type Finger } from "./types";
 
 /**
@@ -12,8 +13,8 @@ export interface LandmarkFrame {
 
 export interface HandSignals {
   t: Float64Array; // frame times with a detected hand
-  fingers: Record<Finger, { tip: Float64Array; flexionDeg: Float64Array }>;
-  wrist: Float64Array; // wrist displacement along its principal axis
+  fingers: Record<Finger, { tip: XY; flexionDeg: Float64Array }>; // tip relative to the wrist, in hand lengths
+  wrist: XY; // wrist position, in hand lengths
   handSize: number;
 }
 
@@ -38,30 +39,6 @@ function median(v: Float64Array): number {
   const s = Float64Array.from(v).sort();
   const m = s.length >> 1;
   return s.length % 2 ? s[m]! : 0.5 * (s[m - 1]! + s[m]!);
-}
-
-/** Project 2-D points onto their first principal axis (2×2 covariance eigenvector), mean removed. */
-function principalProjection(x: Float64Array, y: Float64Array): Float64Array {
-  const n = x.length;
-  let mx = 0, my = 0;
-  for (let i = 0; i < n; i++) {
-    mx += x[i]!;
-    my += y[i]!;
-  }
-  mx /= n;
-  my /= n;
-  let sxx = 0, syy = 0, sxy = 0;
-  for (let i = 0; i < n; i++) {
-    const dx = x[i]! - mx, dy = y[i]! - my;
-    sxx += dx * dx;
-    syy += dy * dy;
-    sxy += dx * dy;
-  }
-  const theta = 0.5 * Math.atan2(2 * sxy, sxx - syy);
-  const ux = Math.cos(theta), uy = Math.sin(theta);
-  const out = new Float64Array(n);
-  for (let i = 0; i < n; i++) out[i] = (x[i]! - mx) * ux + (y[i]! - my) * uy;
-  return out;
 }
 
 /** Per-finger tip and flexion signals plus wrist signal, normalised by hand size. Null if < 2 detected frames. */
@@ -92,7 +69,7 @@ export function handSignals(frames: LandmarkFrame[]): HandSignals | null {
       const vx = px(c, i) - px(b, i), vy = py(c, i) - py(b, i);
       return (Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy)) * 180) / Math.PI;
     });
-    fingers[f] = { tip: principalProjection(tx, ty), flexionDeg };
+    fingers[f] = { tip: { x: tx, y: ty }, flexionDeg };
   }
-  return { t, fingers, wrist: principalProjection(wx, wy), handSize };
+  return { t, fingers, wrist: { x: wx, y: wy }, handSize };
 }

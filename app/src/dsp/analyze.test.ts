@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { analyzeHand, type HandMetrics } from "./analyze";
 import type { LandmarkFrame } from "./landmarks";
+import { tremorSize } from "./spectral";
 import { rng } from "./synth";
 import { ALGORITHM_VERSION } from "./types";
 import { handXy, openHand, type P } from "../test/hand";
@@ -55,6 +56,15 @@ function nanPaths(v: unknown, path = "$", out: string[] = []): string[] {
 }
 
 describe("analyzeHand", () => {
+  it("gives back a tremor's true size once the resampling loss is corrected (T9 fix a)", () => {
+    for (const [fps, hz] of [[24, 6], [30, 8], [25, 4]] as const) {
+      const r = ok(analyzeHand(record(30, fps, (t, p) => shift(p, 12, 0, 0.05 * HAND * Math.sin(2 * Math.PI * hz * t + 0.7)))));
+      const m = r.fingers.middle.tip!;
+      const size = tremorSize({ ...m, jitterRms: 0 }, r.sourceFps).rms; // no tracking noise in a synthetic hand
+      expect(Math.abs(size / (0.05 / Math.SQRT2) - 1)).toBeLessThan(0.02);
+    }
+  });
+
   it("measures slow movement (0.5-2 Hz) apart from tremor", () => {
     const at = (hz: number) =>
       ok(analyzeHand(record(30, 30, (t, p) => shift(p, 12, 0, 0.05 * HAND * Math.sin(2 * Math.PI * hz * t))))).fingers.middle.tip!;
