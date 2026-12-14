@@ -140,6 +140,7 @@ html,body{margin:0;min-height:100%;background:var(--sm-bg)}
 .sm-table{width:100%;border-collapse:collapse;font-size:14px;line-height:20px}
 .sm-table th,.sm-table td{padding:6px 0;text-align:right;border-bottom:1px solid var(--sm-border)}
 .sm-table tr>:first-child{text-align:left;font-weight:400;color:var(--sm-text-2)}
+.sm-table tbody td:not(:first-child){white-space:nowrap;padding-left:12px}
 .sm-table thead th{font:600 11px/16px var(--sm-font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--sm-mute)}
 .sm-table tbody tr:last-child>*{border-bottom:none}
 .sm-cell-unit{font:400 12px/1 var(--sm-font);color:var(--sm-text-2);margin-left:4px}

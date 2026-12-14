@@ -1,4 +1,5 @@
 // What the history screens show, worked out from the store's History. Pure: no DOM or database.
+import { removeJitter } from "../dsp/spectral";
 import type { HandResult } from "../capture/analyzeSession";
 import { handsOf, POSES, type Pose } from "../capture/poses";
 import type { HandLabel } from "../capture/types";
@@ -75,8 +76,12 @@ export const THUMB_HIDDEN_IN: readonly Pose[] = ["pointing", "rest"];
 export interface FingerNumbers {
   finger: Finger | "wrist";
   hz: number | null; // main frequency
-  sizePct: number | null; // movement in the tremor band, as a % of the hand size (wrist to middle knuckle)
+  /** Movement in the tremor band, as a % of the hand size (wrist to middle knuckle): with tracking jitter taken out; when
+   * uncertain, the size with jitter still in, an upper bound ("at most"), so an unsure number never reads as no tremor. */
+  sizePct: number | null;
   lessCertain: boolean; // the thumb in a pose that often hides it
+  /** Why the numbers are unsure: jitter is at least half the movement, or jitter could not be measured (slow camera). */
+  uncertain: "small" | "noise_unknown" | null;
 }
 
 export interface HandDetail {
@@ -103,7 +108,13 @@ export function fingerNumbers(r: HandResult | undefined, pose?: Pose): FingerNum
   return SHOWN_PARTS.map((finger) => {
     const m = finger === "wrist" ? r.wrist : r.fingers[finger].tip;
     const lessCertain = finger === "thumb" && pose !== undefined && THUMB_HIDDEN_IN.includes(pose);
-    return { finger, hz: m?.peakHz ?? null, sizePct: m ? m.rmsAmplitude * 100 : null, lessCertain };
+    if (!m) return { finger, hz: null, sizePct: null, lessCertain, uncertain: null };
+    const raw = m.rmsAmplitude * 100;
+    if (m.jitterRms === null) return { finger, hz: m.peakHz, sizePct: raw, lessCertain, uncertain: "noise_unknown" };
+    const clean = removeJitter(m.rmsAmplitude, m.jitterRms); // as the lab shows it
+    return clean.uncertain
+      ? { finger, hz: m.peakHz, sizePct: raw, lessCertain, uncertain: "small" }
+      : { finger, hz: m.peakHz, sizePct: clean.rms * 100, lessCertain, uncertain: null };
   });
 }
 

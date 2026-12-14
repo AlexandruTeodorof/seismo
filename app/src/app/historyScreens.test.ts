@@ -10,7 +10,7 @@ import { historyScreen } from "./historyScreen";
 import { scanDetailScreen } from "./scanDetailScreen";
 
 const tr = new Translator("en");
-const measured = { valid: true, fingers: Object.fromEntries(FINGERS.map((f) => [f, { tip: { peakHz: 6.04, rmsAmplitude: 0.0283 }, flexion: {} }])) } as unknown as HandMetrics;
+const measured = { valid: true, fingers: Object.fromEntries(FINGERS.map((f) => [f, { tip: { peakHz: 6.04, rmsAmplitude: 0.0283, jitterRms: 0 }, flexion: {} }])) } as unknown as HandMetrics;
 const step: StepWithResult = {
   id: "st", scanId: "a", pose: "fingers_up", hand: "right", orientation: "portrait", phoneMoved: false, startedAt: "2026-12-21T08:01:00.000Z", aborted: null, frameCount: 900,
   result: { stepId: "st", algorithmVersion: "x", hands: { right: { result: measured, framing: { size: 0.2, palm: 0.8 } } } },
@@ -77,6 +77,28 @@ describe("scanDetailScreen", () => {
     expect(el.textContent).toContain("also shows any movement of the phone"); // the wrist row includes phone movement
     expect(el.textContent).toContain("Skipped: Rest (Left hand)");
     expect(el.textContent).toContain("not yet checked against a known size");
+    expect(el.textContent).not.toContain("tracking's own noise, so"); // nothing uncertain here
+  });
+
+  it("labels a finger uncertain when most of its movement is tracking jitter, and says why", () => {
+    const jittery = structuredClone(history);
+    const tips = (jittery.scans[0]!.steps[0]!.result!.hands.right!.result as HandMetrics).fingers;
+    tips.ring.tip!.jitterRms = 0.025; // 2.83% with 2.5% jitter: mostly jitter
+    const el = scanDetailScreen(tr, scanDetail("a", jittery)!, { back: noop, saveComment: async () => {}, deleteScan: noop });
+    const rows = [...el.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => c.textContent));
+    expect(rows[3]).toEqual(["Ring · uncertain", "6.0Hz", "≤ 2.8% of hand"]); // at most the size with jitter in
+    expect(rows[2]).toEqual(["Middle", "6.0Hz", "2.8% of hand"]); // no jitter here
+    expect(el.textContent).toContain("most of it may be the tracking's own noise");
+    expect(el.textContent).not.toContain("could not be measured");
+  });
+
+  it("says when the tracking noise could not be measured, instead of calling the movement small", () => {
+    const slow = structuredClone(history);
+    (slow.scans[0]!.steps[0]!.result!.hands.right!.result as HandMetrics).fingers.ring.tip!.jitterRms = null;
+    const el = scanDetailScreen(tr, scanDetail("a", slow)!, { back: noop, saveComment: async () => {}, deleteScan: noop });
+    expect([...el.querySelectorAll("tbody tr")][3]!.textContent).toBe("Ring · uncertain6.0Hz≤ 2.8% of hand");
+    expect(el.textContent).toContain("could not be measured");
+    expect(el.textContent).not.toContain("so small");
   });
 
   it("deletes only after the user confirms", () => {

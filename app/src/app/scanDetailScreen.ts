@@ -4,7 +4,7 @@ import { badge, button, card, metricTable, sheet, stepRow, textField } from "../
 import { h } from "../ui/dom";
 import type { Key, Translator } from "../ui/i18n";
 import { wordmark } from "../ui/wordmark";
-import { THUMB_HIDDEN_IN, type HandDetail, type RecordingDetail, type ScanDetail } from "./historyModel";
+import { THUMB_HIDDEN_IN, type FingerNumbers, type HandDetail, type RecordingDetail, type ScanDetail } from "./historyModel";
 import { markEl } from "./historyScreen";
 import { num1, poseName, scanWhen, whyNotMeasured } from "./text";
 
@@ -15,6 +15,13 @@ export interface ScanDetailHandlers {
 }
 
 const withUnit = (value: string, unit: string) => h("span", null, value, h("span", { class: "sm-cell-unit" }, unit));
+
+/** "Ring", "Thumb · less certain" (often hidden in this pose), "Ring · uncertain" (mostly tracking jitter). */
+function rowName(tr: Translator, f: FingerNumbers): string {
+  const name = tr.t(`finger_${f.finger}` as Key);
+  if (f.uncertain) return `${name} · ${tr.t("uncertain")}`;
+  return f.lessCertain ? `${name} · ${tr.t("lessCertain")}` : name;
+}
 
 function handBlock(tr: Translator, d: HandDetail, showHand: boolean): HTMLElement {
   const t = tr.t.bind(tr);
@@ -31,7 +38,7 @@ function handBlock(tr: Translator, d: HandDetail, showHand: boolean): HTMLElemen
     metricTable({
       caption: handName,
       head: [t("colFinger"), t("colHz"), t("colSize")],
-      rows: d.fingers.map((f) => [f.lessCertain ? `${t(`finger_${f.finger}` as Key)} · ${t("lessCertain")}` : t(`finger_${f.finger}` as Key), withUnit(num1(tr, f.hz), "Hz"), withUnit(num1(tr, f.sizePct), t("unitPctHand"))]),
+      rows: d.fingers.map((f) => [rowName(tr, f), withUnit(num1(tr, f.hz), "Hz"), withUnit(f.uncertain && f.sizePct !== null ? `≤ ${num1(tr, f.sizePct)}` : num1(tr, f.sizePct), t("unitPctHand"))]),
     }),
   );
 }
@@ -56,6 +63,8 @@ function recording(tr: Translator, r: RecordingDetail): HTMLElement {
     stepRow({ mark: marks, title: `${poseName(tr, step.pose)} · ${handText}`, sub: sub || undefined, status }),
     ...r.hands.map((x) => handBlock(tr, x, handsOf(step.hand).length > 1)),
     THUMB_HIDDEN_IN.includes(step.pose) && r.hands.some((x) => x.fingers) ? h("p", { class: "sm-small" }, t("thumbNote")) : null,
+    r.hands.some((x) => x.fingers?.some((f) => f.uncertain === "small")) ? h("p", { class: "sm-small" }, t("uncertainNote")) : null,
+    r.hands.some((x) => x.fingers?.some((f) => f.uncertain === "noise_unknown")) ? h("p", { class: "sm-small" }, t("noiseUnknownNote")) : null,
   );
 }
 

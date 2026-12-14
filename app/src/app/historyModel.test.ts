@@ -6,7 +6,7 @@ import { FINGERS } from "../dsp/types";
 import type { History, Milestone, Series, StepWithResult } from "../store/types";
 import { daysSince, fingerNumbers, poseMarks, scanDetail, timeline, type HistoryScan } from "./historyModel";
 
-const tip = (peakHz: number, rmsAmplitude: number) => ({ peakHz, rmsAmplitude }) as NonNullable<HandMetrics["fingers"]["index"]["tip"]>;
+const tip = (peakHz: number, rmsAmplitude: number, jitterRms: number | null = 0) => ({ peakHz, rmsAmplitude, jitterRms }) as NonNullable<HandMetrics["fingers"]["index"]["tip"]>;
 const measured = (hz = 6, size = 0.02): HandMetrics =>
   ({ valid: true, wrist: tip(hz, size / 4), fingers: Object.fromEntries(FINGERS.map((f) => [f, { tip: tip(hz, f === "index" ? size / 10 : size), flexion: {} }])) }) as unknown as HandMetrics;
 const FRAME = { size: 0.2, palm: 0.8 };
@@ -90,12 +90,12 @@ describe("scanDetail", () => {
     const d = scanDetail("a", { scans: [a], series: [], milestones: [] })!;
     expect(d.recordings.map((r) => [r.step.id, r.replaced])).toEqual([[first.id, true], [redo.id, false], [left.id, false], [both.id, false]]);
     expect(d.recordings[1]!.hands[0]!.fingers).toEqual([
-      { finger: "thumb", hz: 5.5, sizePct: expect.closeTo(3, 9), lessCertain: false },
-      { finger: "index", hz: 5.5, sizePct: expect.closeTo(0.3, 9), lessCertain: false },
-      { finger: "middle", hz: 5.5, sizePct: expect.closeTo(3, 9), lessCertain: false },
-      { finger: "ring", hz: 5.5, sizePct: expect.closeTo(3, 9), lessCertain: false },
-      { finger: "little", hz: 5.5, sizePct: expect.closeTo(3, 9), lessCertain: false },
-      { finger: "wrist", hz: 5.5, sizePct: expect.closeTo(0.75, 9), lessCertain: false },
+      { finger: "thumb", hz: 5.5, sizePct: expect.closeTo(3, 9), lessCertain: false, uncertain: null },
+      { finger: "index", hz: 5.5, sizePct: expect.closeTo(0.3, 9), lessCertain: false, uncertain: null },
+      { finger: "middle", hz: 5.5, sizePct: expect.closeTo(3, 9), lessCertain: false, uncertain: null },
+      { finger: "ring", hz: 5.5, sizePct: expect.closeTo(3, 9), lessCertain: false, uncertain: null },
+      { finger: "little", hz: 5.5, sizePct: expect.closeTo(3, 9), lessCertain: false, uncertain: null },
+      { finger: "wrist", hz: 5.5, sizePct: expect.closeTo(0.75, 9), lessCertain: false, uncertain: null },
     ]);
     // fingers pointing often hides the thumb: its numbers are labelled less certain
     expect(d.recordings[3]!.hands[0]!.fingers!.map((f) => f.lessCertain)).toEqual([true, false, false, false, false, false]);
@@ -105,6 +105,14 @@ describe("scanDetail", () => {
   });
 
   it("has no numbers for a hand that was not measured", () => {
+    // tracking jitter is taken out (squares add): 5% with 3% jitter is 4%; mostly jitter, or jitter unknown: uncertain
+    const withJitter = (rms: number, jitter: number | null) =>
+      fingerNumbers({ valid: true, wrist: tip(6, rms, jitter), fingers: Object.fromEntries(FINGERS.map((f) => [f, { tip: tip(6, rms, jitter), flexion: {} }])) } as unknown as HandMetrics)![0]!;
+    expect(withJitter(0.05, 0.03)).toMatchObject({ sizePct: expect.closeTo(4, 9), uncertain: null });
+    // mostly jitter: the size with jitter still in, an upper bound, never a clamped 0
+    expect(withJitter(0.002, 0.003)).toMatchObject({ sizePct: expect.closeTo(0.2, 9), uncertain: "small" });
+    // jitter not measurable (slow camera): its own reason, not "too small"
+    expect(withJitter(0.05, null)).toMatchObject({ sizePct: expect.closeTo(5, 9), uncertain: "noise_unknown" });
     expect(fingerNumbers({ reason: "too_short" })).toBeNull();
     expect(fingerNumbers(null)).toBeNull();
   });
