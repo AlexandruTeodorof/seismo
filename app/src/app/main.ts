@@ -2,6 +2,7 @@
 import "../ui/seismo.css";
 import type { SessionAnalysis } from "../capture/analyzeSession";
 import { CameraSession } from "../capture/cameraSession";
+import { labelFrame } from "../capture/hands";
 import { planSteps } from "../capture/poses";
 import type { Session } from "../capture/session";
 import { speak, unlockSpeech } from "../capture/speech";
@@ -143,6 +144,8 @@ function openCamera(): void {
     onFrame: (f) => {
       const d = camera?.dims;
       if (d) ctrl?.onFrame(f, d.w, d.h);
+      const live = labelFrame(f, camera!.inputMirrored); // null for a repeated picture: keep the last lines
+      if (live) screen?.hands(live.hands);
       if (!camState.ready) setCamera({});
     },
     onResize: () => {

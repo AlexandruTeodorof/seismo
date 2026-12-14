@@ -63,6 +63,17 @@ describe("placement", () => {
     }
   });
 
+  it("centres every ghost on an upright screen (the instructions are at the top)", () => {
+    for (const [w, h] of [[720, 1280], [480, 640]] as const) {
+      for (const pose of POSES) {
+        for (const p of placements({ pose, hand: pose === "pointing" ? "both" : "right" }, w, h)) {
+          const tipY = p.wrist[1] + 2.02 * (p.knuckle[1] - p.wrist[1]); // the drawing's longest fingertip
+          expect((p.wrist[1] + tipY) / 2).toBeCloseTo(0.5, 6);
+        }
+      }
+    }
+  });
+
   it("gives pose 4 together one ghost per hand", () => {
     expect(placements({ pose: "pointing", hand: "both" }, 720, 1280).map((p) => p.hand)).toEqual(["right", "left"]);
   });

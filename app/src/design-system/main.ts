@@ -3,7 +3,9 @@ import "../ui/seismo.css";
 import { planSteps, placements, POSES } from "../capture/poses";
 import { badge, button, card, countdown, dots, iconButton, mark, overlay, ratingScale, recordButton, segmented, sheet, stepRow, textField } from "../ui/components";
 import { h, type Child } from "../ui/dom";
+import { ghostPoints } from "../capture/ghost";
 import { ghostHand, placeGhost, poseTile } from "../ui/ghostHand";
+import { handLines } from "../ui/handLines";
 import { pageTranslator, type Key } from "../ui/i18n";
 import { icon, ICON_NAMES } from "../ui/icons";
 import { langSwitch } from "../ui/langSwitch";
@@ -62,6 +64,22 @@ function scanSample(step: (typeof STEPS)[number], w: number, ht: number, matched
     stage.append(g.el);
   }
   return item(`${step.pose} · ${step.hand} · ${w > ht ? "sideways" : "upright"}`, stage);
+}
+/** The tracking lines over a fingers-up ghost, as the scan draws them while the hand is lined up. */
+function linesSample(w: number, ht: number): HTMLElement {
+  const step = { pose: "fingers_up", hand: "right" } as const;
+  const stage = h("div", { style: `position:relative;width:${w}px;height:${ht}px;border-radius:16px;overflow:hidden;background:radial-gradient(circle at 55% 40%,#4a4640,#1c1a17 78%)` });
+  const [p] = placements(step, w, ht);
+  const g = ghostHand("right", false);
+  placeGhost(g.el, p!, w, ht);
+  // a hand a little off its ghost, in MediaPipe's unmirrored coordinates
+  const size = Math.hypot((p!.knuckle[0] - p!.wrist[0]) * (w / ht), p!.knuckle[1] - p!.wrist[1]) * 0.9;
+  const xy = ghostPoints("right", w / ht, { wristX: 1 - p!.wrist[0] + 0.04, wristY: p!.wrist[1] - 0.02, handSize: size });
+  const lines = handLines();
+  Object.assign(lines.el.style, { position: "absolute", inset: "0", width: "100%", height: "100%" });
+  stage.append(g.el, lines.el);
+  requestAnimationFrame(() => lines.draw([{ label: "right", score: 1, xy }], w * 2, ht * 2));
+  return item("handLines() · right hand", stage);
 }
 const STEPS = planSteps("together").filter((s) => s.hand !== "left");
 
@@ -152,6 +170,8 @@ function render(): void {
       grid(200, ...STEPS.slice(0, 4).map((st, i) => scanSample(st, 180, 320, i % 2 === 1))),
       cap("placeGhost() · sideways"),
       grid(330, ...STEPS.slice(0, 4).map((st, i) => scanSample(st, 320, 180, i % 2 === 1))),
+      cap("handLines() · the tracking lines while the hand is lined up (hidden while recording)"),
+      grid(200, linesSample(180, 320)),
       cap("poseTile()"),
       row(...POSES.map((pose) => poseTile({ pose, hand: pose === "pointing" ? "both" : "right" })), poseTile({ pose: "fingers_up", hand: "left" })),
     ),

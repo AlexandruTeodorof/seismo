@@ -39,7 +39,7 @@ export const orientationOf = (w: number, h: number): Orientation => (w >= h ? "l
  */
 interface Layout {
   wristDx: number;
-  wristY: Record<Orientation, number>;
+  wristY: Record<Orientation, number | "middle">; // "middle": the drawn hand is centred on the screen
   towards: "up" | "down" | "centre"; // the way the fingers point on the screen
   length: number;
   width: number;
@@ -48,13 +48,16 @@ interface Layout {
 
 /** Adjustable. Fingers up is the lab's ghost (GHOST) when the phone is on its side. */
 const LAYOUT: Record<Pose, Layout> = {
-  // upright, the ghost sits high: the instructions cover the bottom of the screen
-  fingers_up: { wristDx: 0, wristY: { landscape: GHOST.wristY, portrait: 0.42 }, towards: "up", length: GHOST.handSize, width: 1, flip: false },
+  // upright, the ghost is in the middle of the screen: the instructions are at the top, the record button at the bottom
+  fingers_up: { wristDx: 0, wristY: { landscape: GHOST.wristY, portrait: "middle" }, towards: "up", length: GHOST.handSize, width: 1, flip: false },
   // fingers up, palm side drawn: the founder tried fingers down on the phone and preferred this (2026-12-14)
-  arm_out: { wristDx: 0, wristY: { landscape: 0.66, portrait: 0.4 }, towards: "up", length: 0.17, width: 1.65, flip: true },
-  rest: { wristDx: 0, wristY: { landscape: 0.8, portrait: 0.42 }, towards: "up", length: 0.12, width: 2.2, flip: true },
-  pointing: { wristDx: 0.36, wristY: { landscape: 0.5, portrait: 0.38 }, towards: "centre", length: 0.12, width: 1, flip: false },
+  arm_out: { wristDx: 0, wristY: { landscape: 0.66, portrait: "middle" }, towards: "up", length: 0.17, width: 1.65, flip: true },
+  rest: { wristDx: 0, wristY: { landscape: 0.8, portrait: "middle" }, towards: "up", length: 0.12, width: 2.2, flip: true },
+  pointing: { wristDx: 0.36, wristY: { landscape: 0.5, portrait: "middle" }, towards: "centre", length: 0.12, width: 1, flip: false },
 };
+
+/** Wrist to the longest fingertip of the ghost drawing, in wrist-to-middle-knuckle lengths (GHOST_SVG). */
+const REACH = 2.02;
 
 /** Index to little knuckle, against wrist to middle knuckle, for the ghost drawing and the lab's ghost. */
 const KNUCKLE_SPAN = 0.72;
@@ -74,7 +77,9 @@ export function placement(pose: Pose, hand: HandLabel, w: number, h: number): Pl
   const m = Math.min(w, h);
   const side = hand === "right" ? 1 : -1;
   const wx = 0.5 + (side * L.wristDx * m) / w;
-  const wy = L.wristY[orientationOf(w, h)];
+  const y = L.wristY[orientationOf(w, h)];
+  const half = (REACH * L.length * m) / h / 2; // half the drawn hand's height, for fingers up or down
+  const wy = y !== "middle" ? y : L.towards === "centre" ? 0.5 : 0.5 + (L.towards === "up" ? half : -half);
   const knuckle: [number, number] =
     L.towards === "centre" ? [wx - (side * L.length * m) / w, wy] : [wx, wy + ((L.towards === "up" ? -1 : 1) * L.length * m) / h];
   return { hand, wrist: [wx, wy], knuckle, width: L.width, flip: L.flip };

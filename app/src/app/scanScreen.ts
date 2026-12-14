@@ -4,7 +4,9 @@ import { GUIDE_TEXT } from "../capture/ghost";
 import { placements, POSES, type PlannedStep } from "../capture/poses";
 import { button, countdown, dots, iconButton, overlay, recordButton } from "../ui/components";
 import { h } from "../ui/dom";
+import type { RawHand } from "../capture/types";
 import { ghostHand, placeGhost, poseTile } from "../ui/ghostHand";
+import { handLines } from "../ui/handLines";
 import type { Key, Translator } from "../ui/i18n";
 import { icon, type IconName } from "../ui/icons";
 import type { ScanView } from "./scanController";
@@ -41,6 +43,7 @@ export function scanScreen(tr: Translator, on: ScanHandlers) {
   const t = tr.t.bind(tr);
   const video = h("video", { playsinline: true, muted: true, autoplay: true });
   const stage = h("div", { class: "sm-scan-stage" });
+  const lines = handLines(); // the tracking lines, over the ghost while the hand is lined up; hidden while recording
 
   // top bar
   const poseBadge = h("span", { class: "sm-badge on-camera" });
@@ -86,7 +89,7 @@ export function scanScreen(tr: Translator, on: ScanHandlers) {
   const force = button({ label: t("startAnyway"), size: "small", onCamera: true, onClick: () => on.force() });
   const foot = h("div", { class: "sm-scan-foot" }, force, moved, skip);
 
-  const el = h("div", { class: "sm-scan" }, video, stage, top, instr, recBox, foot);
+  const el = h("div", { class: "sm-scan" }, video, stage, lines.el, top, instr, recBox, foot);
 
   // ---- the ghost over the picture ----
   let ghosts: { setMatched(m: boolean): void }[] = [];
@@ -108,7 +111,9 @@ export function scanScreen(tr: Translator, on: ScanHandlers) {
       if (d && cw && ch) {
         const k = Math.min(cw / d.w, ch / d.h);
         const w = d.w * k, hh = d.h * k;
-        Object.assign(stage.style, { left: `${(cw - w) / 2}px`, top: `${(ch - hh) / 2}px`, width: `${w}px`, height: `${hh}px` });
+        const box = { left: `${(cw - w) / 2}px`, top: `${(ch - hh) / 2}px`, width: `${w}px`, height: `${hh}px` };
+        Object.assign(stage.style, box);
+        Object.assign(lines.el.style, box);
         for (const p of placements(step, d.w, d.h)) {
           const g = ghostHand(p.hand);
           placeGhost(g.el, p, w, hh);
@@ -144,6 +149,7 @@ export function scanScreen(tr: Translator, on: ScanHandlers) {
     layoutStage(v.step, v.matched);
     const both = v.step.hand === "both";
     const recording = v.phase === "recording";
+    syncLines();
 
     showIf(poseCard, v.phase === "ready" || v.phase === "waiting");
     showIf(measureCard, recording);
@@ -200,16 +206,37 @@ export function scanScreen(tr: Translator, on: ScanHandlers) {
     showIf(skip, v.phase === "ready" || v.phase === "waiting");
   }
 
-  const ro = new ResizeObserver(() => last && update(last));
+  /** The lines show only while the hand is lined up, with a live picture: never while recording or without a camera. */
+  const linesOn = (): boolean =>
+    cam.ready && cam.message === null && cam.dims !== null && last !== null && ["ready", "waiting", "countdown"].includes(last.phase);
+  function syncLines(): void {
+    if (linesOn()) return;
+    lines.clear();
+    lines.el.hidden = true;
+  }
+
+  // the cards start just below the top bar, which wraps onto two rows on a narrow screen
+  const ro = new ResizeObserver(() => {
+    el.style.setProperty("--sm-scan-top-h", `${top.offsetHeight}px`);
+    if (last) update(last);
+  });
   ro.observe(el);
+  ro.observe(top);
 
   return {
     el,
     video,
     update,
+    /** The hands found in the latest picture (unmirrored image coordinates); drawn unless recording. */
+    hands(hands: RawHand[]): void {
+      if (!linesOn()) return syncLines();
+      lines.el.hidden = false;
+      lines.draw(hands, cam.dims!.w, cam.dims!.h);
+    },
     camera(state: CameraState): void {
       cam = state;
       if (last) update(last);
+      else syncLines();
     },
     /** Shows the camera's state before the scan has started (no view yet). */
     starting(step: PlannedStep, total: number, durationS: number): void {

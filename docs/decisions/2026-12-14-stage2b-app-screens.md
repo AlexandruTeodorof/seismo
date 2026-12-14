@@ -27,5 +27,7 @@ Decisions the founder made while the scan and history screens were being designe
 | 16 | Arm out and rest keep the ghost fingers up, palm side drawn | Fingers down, back of the hand (tried on the phone) | The founder tried both on the phone and preferred fingers up |
 | 17 | While waiting for the hand, only the short instruction shows; the pose description is hidden | Showing both cards | On the phone the cards covered the hand: the left hand when sideways, the palm when upright |
 | 18 | Push to production to test on the phone, one push at a time, each one asked for | Testing only on the computer | A real hand and a real phone are the only real test; each push still needs the founder's OK |
+| 19 | Upright, the instructions sit at the top and the ghosts in the middle of the screen | Instructions at the bottom, ghosts high | The founder's second phone test: the hand belongs in the middle |
+| 20 | The tracking lines show while the hand is lined up, and hide while recording | No lines in the app (only in the lab) | The founder wants to see that tracking works |
 
 Choices Claude made in Stage B that the founder can still change (details in `docs/stage2-notes.md`): "I moved the phone" marks the rest of the scan too and can be undone; skipping is per recording; stop and redo keeps the stopped recording; the end-of-scan screen shows each recording's state but no numbers yet; steps are marked as different framing afterwards, with no live guidance to the earlier framing.
