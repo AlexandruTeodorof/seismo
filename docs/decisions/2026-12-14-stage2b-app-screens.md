@@ -18,3 +18,14 @@ Decisions the founder made while the scan and history screens were being designe
 | 12 | No deadline: build each stage properly | Cutting scope to meet fixed dates | Quality matters more than dates |
 | 13 | Review with `/code-review`; work on `main` only, with no feature branches | `/codex:review`; a branch per stage | Codex failed with a model the account can't use; one branch is simpler |
 | 14 | The brand kit (`brand/`) is committed to the repo | Keeping it local | The app's look comes from it, and it can be rebuilt from `brand/build` |
+
+## Stage B and the first phone test (later the same day)
+
+| # | Decision | Instead of | Why |
+|---|---|---|---|
+| 15 | Ghosts are lined up as the camera shows the hand (the mirrored picture the user sees) | Drawing the pose as it looks from the user's side | The user matches their hand on screen to the ghost |
+| 16 | Arm out and rest keep the ghost fingers up, palm side drawn | Fingers down, back of the hand (tried on the phone) | The founder tried both on the phone and preferred fingers up |
+| 17 | While waiting for the hand, only the short instruction shows; the pose description is hidden | Showing both cards | On the phone the cards covered the hand: the left hand when sideways, the palm when upright |
+| 18 | Push to production to test on the phone, one push at a time, each one asked for | Testing only on the computer | A real hand and a real phone are the only real test; each push still needs the founder's OK |
+
+Choices Claude made in Stage B that the founder can still change (details in `docs/stage2-notes.md`): "I moved the phone" marks the rest of the scan too and can be undone; skipping is per recording; stop and redo keeps the stopped recording; the end-of-scan screen shows each recording's state but no numbers yet; steps are marked as different framing afterwards, with no live guidance to the earlier framing.
