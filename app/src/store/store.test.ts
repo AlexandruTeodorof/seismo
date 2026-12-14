@@ -81,6 +81,15 @@ describe("scans", () => {
     expect((await store.history()).scans.map((s) => s.id)).toEqual([fresh.id, full.id]);
   });
 
+  it("keeps an old rating whose scan is still open, in this tab or another", async () => {
+    const at = (h: number, m: number) => new Date(Date.UTC(2026, 11, 21, h, m));
+    const give = (d: Date) => store.startScan({ rating: 4, comment: "", lastMedication: null, durationS: 30, pointing: "together" }, d);
+    const open = await give(at(8, 0)); // the camera has waited over an hour in another tab
+    await give(at(8, 1)); // really left behind
+    await store.discardAbandoned(at(10, 0), new Set([open.id]));
+    expect((await store.history()).scans.map((s) => s.id)).toEqual([open.id]);
+  });
+
   it("deletes a scan with all it holds, and nothing else", async () => {
     const a = await scan(), b = await scan();
     const sa = await store.saveStep(a.id, about("right"), testSession());
@@ -193,6 +202,7 @@ describe("series and milestones", () => {
     await store.deleteSeries("s");
     expect((await store.history()).series).toEqual([]);
   });
+
 });
 
 describe("backup reminder", () => {

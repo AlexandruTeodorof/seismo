@@ -4,8 +4,7 @@ import type { Session } from "../capture/session";
 import { ALGORITHM_VERSION } from "../dsp/types";
 import { BackupWriter } from "./backup";
 import { SeismoDb } from "./db";
-import { isMeasured, seriesAt } from "./marks";
-import { referenceKey, type History, type Milestone, type Scan, type Series, type Step, type StepResult, type StepWithResult } from "./types";
+import { type History, type Milestone, type Scan, type Series, type Step, type StepResult, type StepWithResult } from "./types";
 
 export type NewScan = Pick<Scan, "rating" | "comment" | "lastMedication" | "durationS" | "pointing">;
 export type NewStep = Pick<Step, "pose" | "hand" | "orientation" | "phoneMoved">;
@@ -67,13 +66,16 @@ export class Store {
     });
   }
 
-  /** For opening the app: ratings left over an hour ago, because the phone closed the app before anything was recorded. */
-  async discardAbandoned(now = new Date()): Promise<void> {
+  /**
+   * For opening the app: ratings left over an hour ago, because the phone closed the app before anything was recorded.
+   * open: scans still being made, in this tab or another (see app/scanLock.ts); they are kept whatever their age.
+   */
+  async discardAbandoned(now = new Date(), open: ReadonlySet<string> = new Set()): Promise<void> {
     const { db } = this;
     await db.transaction("rw", db.scans, db.steps, async () => {
       const old = await db.scans.where("startedAt").below(new Date(now.getTime() - 60 * 60_000).toISOString()).primaryKeys();
       const used = new Set((await db.steps.toArray()).map((s) => s.scanId));
-      await db.scans.bulkDelete(old.filter((id) => !used.has(id)));
+      await db.scans.bulkDelete(old.filter((id) => !used.has(id) && !open.has(id)));
     });
   }
 
@@ -119,27 +121,12 @@ export class Store {
     return (await this.db.recordings.get(stepId))?.session ?? null;
   }
 
-  /**
-   * Saves what was measured. A hand measured with no "I moved the phone" becomes the framing reference of its
-   * pose and hand when its series has none yet.
-   */
+  /** Saves what was measured. */
   async saveResult(stepId: string, hands: StepResult["hands"], algorithmVersion = ALGORITHM_VERSION): Promise<void> {
     const { db } = this;
-    await db.transaction("rw", [db.scans, db.steps, db.results, db.series], async () => {
-      const step = await db.steps.get(stepId);
-      if (!step) return; // the scan may have been deleted while this was being worked out
+    await db.transaction("rw", db.steps, db.results, async () => {
+      if (!(await db.steps.get(stepId))) return; // the scan may have been deleted while this was being worked out
       await db.results.put({ stepId, algorithmVersion, hands });
-      const scan = await db.scans.get(step.scanId);
-      const series = scan && seriesAt(await db.series.toArray(), scan.startedAt);
-      if (!series || step.phoneMoved) return;
-      let changed = false;
-      for (const [hand, outcome] of Object.entries(hands)) {
-        const key = referenceKey(step.pose, step.hand, hand as keyof typeof hands);
-        if (series.reference[key] || !outcome.framing || !isMeasured(outcome.result)) continue;
-        series.reference[key] = stepId;
-        changed = true;
-      }
-      if (changed) await db.series.put(series);
     });
   }
 

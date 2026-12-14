@@ -1,7 +1,7 @@
 // /design-system: every part of the app, built from the same code the screens use. Add each new part here.
 import "../ui/seismo.css";
 import { planSteps, placements, POSES } from "../capture/poses";
-import { badge, button, card, countdown, dots, iconButton, mark, overlay, ratingScale, recordButton, segmented, sheet, stepRow, textField } from "../ui/components";
+import { badge, button, card, countdown, dots, iconButton, inputField, mark, metricTable, overlay, ratingScale, recordButton, scanCard, segmented, selectField, sheet, stepRow, textField, timelineRow } from "../ui/components";
 import { h, type Child } from "../ui/dom";
 import { ghostPoints } from "../capture/ghost";
 import { ghostHand, placeGhost, poseTile } from "../ui/ghostHand";
@@ -123,7 +123,7 @@ function render(): void {
         item(".sm-rec · ready", recordButton("ready", "Start recording").el),
         item(".sm-rec.armed", recordButton("armed", "Cancel").el),
         item(".sm-rec.on", recordButton("on", "Stop").el),
-        h("div", { style: CAMERA }, row(iconButton({ icon: "close", label: "Close" }), button({ label: "I moved the phone", size: "small", icon: "camera", onCamera: true }))),
+        h("div", { style: CAMERA }, row(iconButton({ icon: "close", label: "Close" }), button({ label: "Skip", size: "small", icon: "arrow", onCamera: true }))),
       ),
     ),
 
@@ -190,15 +190,36 @@ function render(): void {
             s.style.position = "absolute";
             return s;
           })())),
-        item(".sm-btn.on-camera.is-on", h("div", { style: CAMERA }, row(
-          (() => {
-            const b = button({ label: "I moved the phone", size: "small", icon: "camera", onCamera: true });
-            b.classList.add("is-on");
-            return b;
-          })(),
+        item(".sm-btn.on-camera", h("div", { style: CAMERA }, row(
           button({ label: "Skip", size: "small", icon: "arrow", onCamera: true }),
           button({ label: "Start anyway", size: "small", onCamera: true }),
         ))),
+      ),
+    ),
+
+    section("dsHistory", false,
+      grid(320,
+        item("scanCard()", scanCard({
+          date: "Thu 24 Dec · 08:12", ratingLabel: "Your rating", rating: 5, note: "Slept badly, two coffees",
+          poses: [
+            { icon: "pose-fingers-up", label: "", marks: [mark("right"), mark("left")] },
+            { icon: "pose-arm-out", label: "", marks: [mark("right", "hollow"), mark("left")] },
+            { icon: "pose-rest", label: "", marks: [mark("flag"), mark("left")] },
+            { icon: "pose-fingers-pointing", label: "", marks: [mark("mute"), mark("mute")] },
+          ],
+        })),
+        item("timelineRow()", h("div", { class: "sm-list" },
+          timelineRow({ icon: "flag", date: "21 Dec", title: "Injection", sub: "Botox · 50 U", onClick: () => {} }),
+          timelineRow({ icon: "flag", date: "22 Dec", title: "Neurologist visit", sub: "Dr. A" }))),
+        item("mark() · right, left, hollow, flag, mute", row(mark("right"), mark("left"), mark("right", "hollow"), mark("flag"), mark("mute"))),
+        item("metricTable()", card(metricTable({
+          head: ["Finger", "Frequency", "Movement"],
+          rows: ([["Index · control", "6.1", "0.3"], ["Middle", "6.0", "2.8"], ["Ring", "6.0", "3.1"], ["Little", "5.9", "2.6"]] as const).map(([f, hz, pct]) => [f, h("span", null, hz, h("span", { class: "sm-cell-unit" }, "Hz")), h("span", null, pct, h("span", { class: "sm-cell-unit" }, "% of hand"))]),
+        }))),
+        item("inputField() · selectField()", h("div", { class: "sm-stack", style: "gap:14px" },
+          inputField({ id: "ds-date", label: "Date", type: "date", value: "2026-12-21" }).el,
+          selectField({ id: "ds-type", label: "What happened", value: "injection", options: [{ value: "injection", text: "Injection" }, { value: "visit", text: "Neurologist visit" }] }).el,
+          inputField({ id: "ds-name", label: "Name · optional", placeholder: "e.g. Botox, propranolol" }).el)),
       ),
     ),
   );

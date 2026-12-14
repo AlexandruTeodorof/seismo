@@ -88,15 +88,15 @@ describe("ScanController", () => {
       recordStep();
     }
     expect(ctrl.view().phase).toBe("done");
-    expect(seen).toEqual(["fingers_up:right", "fingers_up:left", "arm_out:right", "arm_out:left", "rest:right", "rest:left", "pointing:both"]);
+    expect(seen).toEqual(["fingers_up:right", "fingers_up:left", "arm_out:right", "arm_out:left", "pointing:both", "rest:right", "rest:left"]);
     await ctrl.settled();
     const steps = (await store.history()).scans[0]!.steps;
     expect(steps.map((s) => `${s.pose}:${s.hand}:${s.orientation}:${s.aborted}`)).toEqual(seen.map((s) => `${s}:portrait:null`));
-    expect(steps[6]!.result!.hands).toEqual({ right: { result: measured, framing: { size: 0.2, palm: 0.8 } }, left: { result: measured, framing: { size: 0.2, palm: 0.8 } } });
+    expect(steps[4]!.result!.hands).toEqual({ right: { result: measured, framing: { size: 0.2, palm: 0.8 } }, left: { result: measured, framing: { size: 0.2, palm: 0.8 } } });
     expect(ctrl.view().outcomes.every((o) => o?.kind === "saved")).toBe(true);
     // one hand asked for: its recording says so; both: none
     const guides = analyse.mock.calls.map(([s]) => s.meta.guide);
-    expect(guides).toEqual(["right", "left", "right", "left", "right", "left", undefined]);
+    expect(guides).toEqual(["right", "left", "right", "left", undefined, "right", "left"]);
   });
 
   it("waits for the hand on the ghost, then counts down and records", () => {
@@ -171,24 +171,23 @@ describe("ScanController", () => {
     expect(ctrl.view()).toMatchObject({ phase: "ready", interruption: "resized" });
   });
 
-  it('"I moved the phone" marks this step and the rest', async () => {
-    recordStep();
-    ctrl.togglePhoneMoved();
+  it("never marks a recording as made after moving the phone (the button is gone: framing is checked by itself)", async () => {
     recordStep();
     recordStep();
     await ctrl.settled();
-    expect((await store.history()).scans[0]!.steps.map((s) => s.phoneMoved)).toEqual([false, true, true]);
-    ctrl.togglePhoneMoved();
-    expect(ctrl.view().phoneMoved).toBe(false);
+    expect((await store.history()).scans[0]!.steps.map((s) => s.phoneMoved)).toEqual([false, false]);
   });
 
-  it("records pose 4 one hand at a time when chosen", () => {
+  it("records fingers pointing one hand at a time when chosen, then rest", () => {
     ctrl = controller("each");
-    for (let i = 0; i < 6; i++) ctrl.skip();
+    for (let i = 0; i < 4; i++) ctrl.skip();
     expect(ctrl.view().step).toEqual({ pose: "pointing", hand: "right" });
     recordStep();
     expect(ctrl.view().step).toEqual({ pose: "pointing", hand: "left" });
     recordStep();
+    expect(ctrl.view().step).toEqual({ pose: "rest", hand: "right" });
+    ctrl.skip();
+    ctrl.skip();
     expect(ctrl.view().phase).toBe("done");
   });
 
@@ -225,8 +224,8 @@ describe("ScanController", () => {
     expect(ctrl.view()).toMatchObject({ index: 2, lastTry: 0 });
   });
 
-  it("follows both hands of pose 4 while one of them is lost", () => {
-    for (let i = 0; i < 6; i++) ctrl.skip();
+  it("follows both hands of fingers pointing while one of them is lost", () => {
+    for (let i = 0; i < 4; i++) ctrl.skip();
     const step = ctrl.view().step;
     ctrl.record(W, H);
     feed(1.2 + 4.5, () => onTheGhost(step));

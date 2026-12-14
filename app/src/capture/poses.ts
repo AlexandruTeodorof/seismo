@@ -3,12 +3,13 @@ import { GHOST, HoldTimer, PositionGuide, type GuideHint, type GuideState, type 
 import { isWhole } from "./hands";
 import type { HandLabel, RawHand } from "./types";
 
-export const POSES = ["fingers_up", "arm_out", "rest", "pointing"] as const;
+/** In the order of a scan. Rest is last: it needs the phone moved to see the hand on an armrest (founder, 2026-12-14). */
+export const POSES = ["fingers_up", "arm_out", "pointing", "rest"] as const;
 export type Pose = (typeof POSES)[number];
 /** The hand a step asks for; "both" only for fingers pointing, together. */
 export type StepHand = HandLabel | "both";
 export type Orientation = "portrait" | "landscape";
-/** Pose 4: both hands in one recording, or one at a time. */
+/** Fingers pointing (pose 3): both hands in one recording, or one at a time. */
 export type Pointing = "together" | "each";
 
 export interface PlannedStep {
@@ -16,12 +17,13 @@ export interface PlannedStep {
   hand: StepHand;
 }
 
-/** Every scan, always in this order: poses 1 to 3 right then left, then pose 4. 7 steps, or 8 one hand at a time. */
+/** Every scan, always in this order: poses 1 and 2 right then left, pose 3 (pointing), then rest right then left. 7 steps, or 8 one hand at a time. */
 export function planSteps(pointing: Pointing): PlannedStep[] {
   const out: PlannedStep[] = [];
-  for (const pose of ["fingers_up", "arm_out", "rest"] as const) out.push({ pose, hand: "right" }, { pose, hand: "left" });
+  for (const pose of ["fingers_up", "arm_out"] as const) out.push({ pose, hand: "right" }, { pose, hand: "left" });
   if (pointing === "together") out.push({ pose: "pointing", hand: "both" });
   else out.push({ pose: "pointing", hand: "right" }, { pose: "pointing", hand: "left" });
+  out.push({ pose: "rest", hand: "right" }, { pose: "rest", hand: "left" });
   return out;
 }
 

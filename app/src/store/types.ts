@@ -14,7 +14,7 @@ export interface Scan {
   comment: string;
   lastMedication: string | null; // ISO
   durationS: number; // length chosen, per recording
-  pointing: Pointing; // pose 4: both hands together, or one at a time
+  pointing: Pointing; // fingers pointing: both hands together, or one at a time
   skipped: SkippedStep[]; // steps the user chose not to record
   appVersion: string;
 }
@@ -32,7 +32,7 @@ export interface Step {
   pose: Pose;
   hand: StepHand; // the hand asked for
   orientation: Orientation; // of the phone, from the picture
-  phoneMoved: boolean; // the user said the phone was moved: different framing, the series goes on
+  phoneMoved: boolean; // the user said the phone was moved (older scans; the button was removed 2026-12-14, so new steps say false)
   startedAt: string; // ISO, UTC
   aborted: SessionMeta["aborted"];
   frameCount: number;
@@ -66,7 +66,7 @@ export interface Series {
   startedAt: string; // ISO, UTC
   deviceId: string;
   note: string;
-  reference: Partial<Record<ReferenceKey, string>>; // the step that sets the framing
+  reference: Partial<Record<ReferenceKey, string>>; // no longer set (2026-12-14): framing is compared with recent scans (store/marks.ts); kept for older data
   repeatable: boolean | null; // passed the repeatability check; null: not done
 }
 

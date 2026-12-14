@@ -17,6 +17,8 @@
 
 - [ ] **Tune the "in place" check for poses 2 to 4.** The size and position limits (`SIMPLE`, `LAYOUT` in `app/src/capture/poses.ts`) are first guesses; adjust them after real-hand tests so recording starts reliably without "Start anyway".
 - [ ] **Upright: check the cards during the countdown and the recording.** The cards no longer cover the hand while waiting; check the measuring card (ring, REC) does not cover it either, on the phone.
+- [ ] **Rest on an armrest: ghost and check.** Rest moved to an armchair's armrest (2026-12-14); its ghost (`LAYOUT.rest` in `app/src/capture/poses.ts`) and the simple check were made for a hand on a table. Tune them on the phone.
+- [ ] **Phone back button in the history.** It leaves the app instead of going back a screen (no browser history entries yet).
 - [ ] **Live guidance back to the usual framing.** Steps are only marked "different framing" afterwards; the old plan guided the hand to within 20% of the series' reference framing during the scan.
 
 - [ ] **Proper ghost drawings for poses 2 to 4** (arm out, rest, fingers pointing). The mockups stretch the fingers-up hand; each pose needs its own drawing (Stage B).

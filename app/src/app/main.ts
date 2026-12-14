@@ -1,4 +1,4 @@
-// The Seismo app: home, the rating, the scan (camera) and its end. History (Stage C) comes next.
+// The Seismo app: home, the rating, the scan (camera) and its end, and the history.
 import "../ui/seismo.css";
 import type { SessionAnalysis } from "../capture/analyzeSession";
 import { CameraSession } from "../capture/cameraSession";
@@ -7,14 +7,24 @@ import { planSteps } from "../capture/poses";
 import type { Session } from "../capture/session";
 import { speak, unlockSpeech } from "../capture/speech";
 import { ALGORITHM_VERSION } from "../dsp/types";
-import { differentFraming, seriesAt } from "../store/marks";
+import { differentFraming, recorded } from "../store/marks";
+import { backupDue } from "../store/steps";
 import { askToKeepData, Store } from "../store/store";
-import { button, sheet } from "../ui/components";
+import type { Milestone } from "../store/types";
+import { button, card, sheet } from "../ui/components";
+import { icon } from "../ui/icons";
 import { h } from "../ui/dom";
 import { pageTranslator } from "../ui/i18n";
 import { langSwitch } from "../ui/langSwitch";
 import { wordmark } from "../ui/wordmark";
 import { doneScreen, type DoneRow } from "./doneScreen";
+import { milestoneScreen } from "./forms";
+import { scanDetail } from "./historyModel";
+import { historyScreen } from "./historyScreen";
+import { scanDetailScreen } from "./scanDetailScreen";
+import { holdScan, openScans } from "./scanLock";
+import { ReadyFile, shareBackup } from "./readyFile";
+import { tidyUp } from "./tidyUp";
 import { ratingScreen, type ScanChoice } from "./rating";
 import { ScanController } from "./scanController";
 import { scanScreen, type CameraState, type ScanScreen } from "./scanScreen";
@@ -24,7 +34,6 @@ const tr = pageTranslator();
 const t = tr.t.bind(tr);
 const root = document.getElementById("app")!;
 const store = new Store();
-// store.discardAbandoned() waits for Stage C, which makes it safe with the app open in two tabs.
 
 // ---- analysis, off the main thread ----
 // The worker answers in order. After an error or a timeout it is replaced, and what it still owed fails:
@@ -73,22 +82,92 @@ function warmVoices(): void {
 }
 
 // ---- screens ----
+let shown = 0; // counts screen changes: a screen still loading is not shown once another has been
+
 function page(...children: HTMLElement[]): void {
+  shown++;
   root.className = "";
   root.replaceChildren(...children);
 }
 
 function showHome(): void {
+  const reminder = h("div", { style: "display:contents" });
   page(
     h("div", { class: "sm-page" },
       h("header", { class: "sm-header" }, wordmark(), langSwitch(tr)),
       h("div", { class: "sm-stack" }, h("h1", { class: "sm-title" }, t("appTagline"))),
       button({ label: t("startScan"), icon: "scan", block: true, onClick: showRating }),
-      button({ label: t("openLab"), icon: "camera", variant: "secondary", block: true, href: "/lab" }),
+      button({ label: t("history"), icon: "history", variant: "secondary", block: true, onClick: () => void showHistory() }),
+      reminder,
+      button({ label: t("openLab"), icon: "camera", variant: "ghost", block: true, href: "/lab" }),
       h("p", { class: "sm-small", style: "margin-top:auto" }, t("notMedical"))),
   );
   onLang = showHome;
+  void Promise.all([store.lastBackupAt(), store.history()])
+    .then(([last, history]) => {
+      if (!backupDue(last, history.scans.length)) return;
+      reminder.replaceChildren(
+        card(h("div", { style: "display:flex;align-items:center;gap:12px" },
+          h("span", { class: "is-right", style: "display:inline-flex" }, icon("backup")),
+          h("p", { class: "sm-small", style: "flex:1" }, t(last === null ? "backupFirst" : "backupReminder")),
+          button({ label: t("backupSave"), size: "small", variant: "secondary", onClick: () => void showHistory() }))),
+      );
+    })
+    .catch(() => {});
 }
+
+// ---- history ----
+async function showHistory(): Promise<void> {
+  const call = shown;
+  const [history, last] = await Promise.all([store.history(), store.lastBackupAt()]);
+  if (call !== shown) return; // the user went elsewhere meanwhile
+  page(
+    historyScreen(tr, history, last, {
+      back: showHome,
+      newScan: showRating,
+      openScan: (id) => void showScan(id),
+      milestone: showMilestone,
+      backup: saveBackup,
+    }),
+  );
+  onLang = () => void showHistory();
+}
+
+async function showScan(id: string): Promise<void> {
+  const call = shown;
+  const d = scanDetail(id, await store.history());
+  if (call !== shown) return;
+  if (!d) return void showHistory();
+  page(
+    scanDetailScreen(tr, d, {
+      back: () => void showHistory(),
+      saveComment: (comment) => store.editComment(id, comment),
+      deleteScan: () => void store.deleteScan(id).finally(() => void showHistory()),
+    }),
+  );
+  onLang = () => void showScan(id);
+}
+
+function showMilestone(m: Milestone | null): void {
+  page(
+    milestoneScreen(tr, m, {
+      back: () => void showHistory(),
+      save: async (x) => {
+        await store.putMilestone(x);
+        await showHistory();
+      },
+      delete: (id) => void store.deleteMilestone(id).finally(() => void showHistory()),
+    }),
+  );
+  onLang = () => showMilestone(m);
+}
+
+const readyBackup = new ReadyFile();
+const saveBackup = () => shareBackup(store, readyBackup, navigator, (file) => {
+  const url = URL.createObjectURL(file);
+  h("a", { href: url, download: file.name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+});
 
 function showRating(): void {
   page(ratingScreen(tr, { onBack: showHome, onStart: startScan }));
@@ -128,7 +207,6 @@ function openCamera(): void {
     stopAndRedo: () => ctrl?.stopAndRedo(),
     force: () => ctrl?.force(),
     skip: () => ctrl?.skip(),
-    togglePhoneMoved: () => ctrl?.togglePhoneMoved(),
     redo: (i) => ctrl?.redo(i),
     close: askToEnd,
     cameraOn: () => {
@@ -174,8 +252,11 @@ function openCamera(): void {
 
 let scanAttempt = 0; // a rating saved after its scan screen was left is not used
 
+let releaseScan = () => {};
+
 function startScan(choice: ScanChoice): void {
   ctrl = null;
+  releaseScan();
   const attempt = ++scanAttempt;
   openCamera();
   const steps = planSteps(choice.pointing);
@@ -188,6 +269,7 @@ function startScan(choice: ScanChoice): void {
         void store.discardIfEmpty(scan.id).catch(() => {});
         return;
       }
+      releaseScan = holdScan(scan.id); // another tab won't discard it while it is open
       ctrl = new ScanController(scan.id, choice.durationS, choice.pointing, {
         store,
         analyse,
@@ -275,11 +357,11 @@ async function showDone(): Promise<void> {
   const history = await store.history().catch(() => null);
   if (call !== doneShown || ctrl !== c) return; // a newer change is being shown
   const scan = history?.scans.find((s) => s.id === c.scanId);
-  const series = history && scan ? seriesAt(history.series, scan.startedAt) : undefined;
-  const results = new Map(history?.scans.flatMap((s) => s.steps).flatMap((s) => (s.result ? [[s.id, s.result] as const] : [])));
+  const all = history ? recorded(history.scans) : [];
   const rows: DoneRow[] = v.steps.map((step, i) => {
     const o = v.outcomes[i];
-    return { step, outcome: o, differentFraming: o?.kind === "saved" ? differentFraming(o.step, results.get(o.step.id), series, (id) => results.get(id)) : {} };
+    const result = o?.kind === "saved" ? all.find((r) => r.step.id === o.step.id)?.result : undefined;
+    return { step, outcome: o, differentFraming: o?.kind === "saved" && scan ? differentFraming(o.step, result, scan.deviceId, all) : {} };
   });
   page(
     doneScreen(tr, rows, {
@@ -291,6 +373,7 @@ async function showDone(): Promise<void> {
         await c.settled();
         await store.discardIfEmpty(c.scanId).catch(() => {});
         ctrl = null;
+        releaseScan();
         showHome();
       },
     }),
@@ -303,3 +386,4 @@ document.addEventListener("visibilitychange", () => {
 
 tr.onChange(() => onLang());
 showHome();
+void tidyUp({ store, analyse, openScans, scanning: () => ctrl !== null || (screen !== null && root.contains(screen.el)) });

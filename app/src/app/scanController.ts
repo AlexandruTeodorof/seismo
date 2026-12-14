@@ -1,5 +1,5 @@
 // One scan, after the rating: 7 or 8 steps, each ready, waiting for the hand, countdown, recording, then saved and
-// analysed in the background. Also skip, redo, "I moved the phone" and interruptions. No DOM: the screen shows view().
+// analysed in the background. Also skip, redo and interruptions. No DOM: the screen shows view().
 import type { SessionAnalysis } from "../capture/analyzeSession";
 import type { Lang } from "../capture/cues";
 import { HandWatch } from "../capture/follow";
@@ -51,7 +51,6 @@ export interface ScanView {
   countdown: string | null;
   elapsedS: number | null;
   durationS: number;
-  phoneMoved: boolean;
   outcomes: readonly (Outcome | undefined)[];
   interruption: Interruption | null;
   lastTry: number | null; // the step whose recording ended last, for "the last recording was not measured"
@@ -68,7 +67,6 @@ export class ScanController {
   private guideState: { hint: GuideHint; hand: HandLabel; matched: boolean } | null = null;
   private watches: HandWatch[] = [];
   private lost: HandLabel | null = null;
-  private phoneMoved = false;
   private interruption: Interruption | null = null;
   private lastTry: number | null = null;
   private shownSecond = -1;
@@ -124,7 +122,6 @@ export class ScanController {
       countdown: this.runner.countdown,
       elapsedS: this.runner.elapsedS,
       durationS: this.durationS,
-      phoneMoved: this.phoneMoved,
       outcomes: this.outcomes,
       interruption: this.interruption,
       lastTry: this.lastTry,
@@ -183,13 +180,6 @@ export class ScanController {
     this.track(this.deps.store.skipStep(this.scanId, pose, hand));
     this.outcomes[this.index] = { kind: "skipped" };
     this.next();
-  }
-
-  /** "I moved the phone": this step and the rest of the scan are marked different framing. Pressed again, undone. */
-  togglePhoneMoved(): void {
-    if (this.phase === "recording" || this.phase === "done") return;
-    this.phoneMoved = !this.phoneMoved;
-    this.onChange();
   }
 
   /** Do an earlier (or skipped) step again; the scan then goes on with the steps not done yet. */
@@ -281,7 +271,7 @@ export class ScanController {
     const saving: Outcome = { kind: "saving", complete };
     this.outcomes[index] = saving;
     this.track(
-      finishStep(this.deps.store, { scanId: this.scanId, about: { pose, hand, orientation: this.orientation, phoneMoved: this.phoneMoved }, session }, this.deps.analyse).then((out) => {
+      finishStep(this.deps.store, { scanId: this.scanId, about: { pose, hand, orientation: this.orientation, phoneMoved: false }, session }, this.deps.analyse).then((out) => {
         // a later try of the same step replaces this one
         if (this.outcomes[index] !== saving) return;
         this.outcomes[index] = out.saved

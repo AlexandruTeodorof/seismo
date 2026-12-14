@@ -18,7 +18,6 @@ export interface ScanHandlers {
   stopAndRedo(): void;
   force(): void;
   skip(): void;
-  togglePhoneMoved(): void;
   redo(index: number): void;
   close(): void;
   cameraOn(): void;
@@ -84,10 +83,9 @@ export function scanScreen(tr: Translator, on: ScanHandlers) {
   const recBox = h("div", { class: "sm-scan-rec" }, rec.el, recCaption);
 
   // under it
-  const moved = button({ label: t("movedPhone"), icon: "camera", size: "small", onCamera: true, onClick: () => on.togglePhoneMoved() });
   const skip = button({ label: t("skip"), icon: "arrow", size: "small", onCamera: true, onClick: () => on.skip() });
   const force = button({ label: t("startAnyway"), size: "small", onCamera: true, onClick: () => on.force() });
-  const foot = h("div", { class: "sm-scan-foot" }, force, moved, skip);
+  const foot = h("div", { class: "sm-scan-foot" }, force, skip);
 
   const el = h("div", { class: "sm-scan" }, video, stage, lines.el, top, instr, recBox, foot);
 
@@ -200,9 +198,6 @@ export function scanScreen(tr: Translator, on: ScanHandlers) {
     showIf(recBox, v.phase !== "done");
 
     showIf(force, v.canForce);
-    showIf(moved, !recording);
-    moved.classList.toggle("is-on", v.phoneMoved);
-    moved.setAttribute("aria-pressed", String(v.phoneMoved));
     showIf(skip, v.phase === "ready" || v.phase === "waiting");
   }
 
@@ -242,7 +237,7 @@ export function scanScreen(tr: Translator, on: ScanHandlers) {
     starting(step: PlannedStep, total: number, durationS: number): void {
       update({
         phase: "ready", index: 0, steps: Array.from({ length: total }, () => step), step, hint: null, matched: false, canForce: false,
-        countdown: null, elapsedS: null, durationS, phoneMoved: false, outcomes: [], interruption: null, lastTry: null,
+        countdown: null, elapsedS: null, durationS, outcomes: [], interruption: null, lastTry: null,
       });
     },
     destroy(): void {

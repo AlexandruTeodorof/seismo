@@ -50,8 +50,9 @@ export function badge(o: { text: string; tone?: Tone; dot?: boolean; icon?: Icon
 }
 
 /** One recording in a history row: filled (measured), hollow (different framing), or the amber square (not measured). */
-export function mark(kind: HandLabel | "flag", variant: "filled" | "hollow" = "filled"): HTMLSpanElement {
+export function mark(kind: HandLabel | "flag" | "mute", variant: "filled" | "hollow" = "filled"): HTMLSpanElement {
   if (kind === "flag") return h("span", { class: "sm-mark flag" });
+  if (kind === "mute") return h("span", { class: "sm-mark hollow is-mute" }); // skipped, or not analysed yet
   return h("span", { class: `sm-mark${variant === "hollow" ? " hollow" : ""} is-${kind}` });
 }
 
@@ -138,10 +139,27 @@ export function ratingScale(o: { label: string; onChange?: (v: number) => void }
   return { el, get value() { return value; } };
 }
 
-export function textField(o: { id: string; label: string; placeholder?: string; rows?: number }) {
+export function textField(o: { id: string; label: string; placeholder?: string; rows?: number; value?: string }) {
   const input = h("textarea", { id: o.id, rows: o.rows ?? 2, placeholder: o.placeholder });
+  input.value = o.value ?? "";
   const el = h("div", { class: "sm-field" }, h("label", { for: o.id, class: "sm-label" }, o.label), input);
   return { el, input, get value() { return input.value; } };
+}
+
+/** A one-line field: text, or a date (the phone's own date picker). */
+export function inputField(o: { id: string; label: string; type?: "text" | "date"; placeholder?: string; value?: string }) {
+  const input = h("input", { id: o.id, type: o.type ?? "text", placeholder: o.placeholder });
+  input.value = o.value ?? "";
+  const el = h("div", { class: "sm-field" }, h("label", { for: o.id, class: "sm-label" }, o.label), input);
+  return { el, input, get value() { return input.value; } };
+}
+
+/** A choice from a list too long for segmented(). */
+export function selectField<T extends string>(o: { id: string; label: string; options: Choice<T>[]; value: T }) {
+  const select = h("select", { id: o.id }, ...o.options.map((c) => h("option", { value: c.value }, c.text)));
+  select.value = o.value;
+  const el = h("div", { class: "sm-field" }, h("label", { for: o.id, class: "sm-label" }, o.label), select);
+  return { el, select, get value() { return select.value as T; } };
 }
 
 // ---- surfaces ----
@@ -174,4 +192,45 @@ export function stepRow(o: { mark: HTMLElement; title: string; sub?: string; sta
     h("div", { class: "sm-step-text" }, h("p", { style: "font-weight:600" }, o.title), o.sub ? h("p", { class: "sm-small" }, o.sub) : null),
     h("div", { class: "sm-step-end" }, o.status, o.action ?? null),
   );
+}
+
+// ---- history (Stage C) ----
+
+/** A small table of numbers: the first column names the row, the others are right-aligned numbers. */
+export function metricTable(o: { caption?: string; head: string[]; rows: Child[][] }): HTMLTableElement {
+  return h(
+    "table",
+    { class: "sm-table" },
+    o.caption ? h("caption", { class: "sm-sr" }, o.caption) : null,
+    h("thead", null, h("tr", null, ...o.head.map((x) => h("th", { scope: "col" }, x)))),
+    h("tbody", null, ...o.rows.map(([first, ...rest]) => h("tr", null, h("th", { scope: "row" }, first ?? ""), ...rest.map((c) => h("td", { class: "sm-num" }, c))))),
+  );
+}
+
+/** A pose in a scan card: its icon over one mark per hand. */
+export interface PoseCell {
+  icon: IconName;
+  label: string; // for screen readers: the pose and what became of each hand
+  marks: HTMLElement[];
+}
+
+/** One scan in the history list: date, rating, a mark per pose and hand, and the comment. */
+export function scanCard(o: { date: string; ratingLabel: string; rating: number; poses: PoseCell[]; note?: string; onClick?: () => void }): HTMLButtonElement {
+  return h(
+    "button",
+    { type: "button", class: "sm-card sm-scan-card", onClick: o.onClick },
+    h("div", { class: "sm-scan-card-top" }, h("p", { class: "sm-heading" }, o.date), h("p", { class: "sm-small" }, o.ratingLabel, " ", h("span", { class: "sm-num" }, String(o.rating)))),
+    h("div", { class: "sm-pose-grid" }, ...o.poses.map((p) => h("div", { "aria-label": p.label, role: "img" }, h("span", { class: "is-mute" }, icon(p.icon, 18)), h("div", null, ...p.marks)))),
+    o.note ? h("p", { class: "sm-small sm-clip" }, o.note) : null,
+  );
+}
+
+/** A dated point between the scans: a milestone, or the phone setup changing. */
+export function timelineRow(o: { icon: IconName; date: string; title: string; sub?: string; onClick?: () => void }): HTMLElement {
+  const inner = [
+    h("span", { class: "sm-timeline-icon" }, icon(o.icon, 16)),
+    h("div", { class: "sm-step-text" }, h("p", { style: "font-weight:600" }, o.title), o.sub ? h("p", { class: "sm-small sm-clip" }, o.sub) : null),
+    h("span", { class: "sm-small" }, o.date),
+  ];
+  return o.onClick ? h("button", { type: "button", class: "sm-timeline-row", onClick: o.onClick }, ...inner) : h("div", { class: "sm-timeline-row" }, ...inner);
 }

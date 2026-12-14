@@ -7,14 +7,14 @@ import type { HandLabel } from "./types";
 const SIZES = { landscape: [1280, 720], portrait: [720, 1280] } as const;
 
 describe("planSteps", () => {
-  it("records poses 1 to 3 right then left, then pose 4 together", () => {
+  it("records fingers up and arm out right then left, fingers pointing together, then rest last (the phone moves for it)", () => {
     expect(planSteps("together").map((s) => `${s.pose}:${s.hand}`)).toEqual([
-      "fingers_up:right", "fingers_up:left", "arm_out:right", "arm_out:left", "rest:right", "rest:left", "pointing:both",
+      "fingers_up:right", "fingers_up:left", "arm_out:right", "arm_out:left", "pointing:both", "rest:right", "rest:left",
     ]);
   });
 
-  it("records pose 4 one hand at a time when chosen", () => {
-    expect(planSteps("each").slice(6).map((s) => `${s.pose}:${s.hand}`)).toEqual(["pointing:right", "pointing:left"]);
+  it("records fingers pointing one hand at a time when chosen, still before rest", () => {
+    expect(planSteps("each").slice(4).map((s) => `${s.pose}:${s.hand}`)).toEqual(["pointing:right", "pointing:left", "rest:right", "rest:left"]);
   });
 });
 

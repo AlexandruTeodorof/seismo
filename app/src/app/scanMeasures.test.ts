@@ -118,6 +118,6 @@ describe("a scan in the app measures like the lab", () => {
         expect(m.fingers.middle.tip?.rmsAmplitude ?? 0).toBeLessThan(1e-6); // the still hand: nothing measured
       }
     }
-    expect(checked).toEqual({ left: 4, right: 4 }); // poses 1 to 3 each hand, and pose 4 with both
+    expect(checked).toEqual({ left: 4, right: 4 }); // fingers up, arm out and rest each hand, and fingers pointing with both
   }, 60_000);
 });

@@ -3,9 +3,9 @@ import Dexie from "dexie";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { HandMetrics } from "../dsp/analyze";
 import { about, testSession } from "../test/session";
-import { differentFraming, seriesAt } from "./marks";
+import { differentFraming, seriesAt, type Recorded } from "./marks";
 import { Store } from "./store";
-import type { Series, StepResult } from "./types";
+import type { Series, Step, StepResult } from "./types";
 
 let store: Store;
 let name = 0;
@@ -51,74 +51,86 @@ describe("a scan", () => {
   });
 });
 
-describe("framing references", () => {
-  it("are the first measured step of each pose and hand, kept after", async () => {
-    const a = await scan();
-    const first = await store.saveStep(a.id, about("right"), testSession());
-    const second = await store.saveStep(a.id, about("right"), testSession());
-    const left = await store.saveStep(a.id, about("left"), testSession());
-    await store.saveResult(first.id, { right: framed(0.2) });
-    await store.saveResult(second.id, { right: framed(0.3) });
-    await store.saveResult(left.id, { left: { result: { reason: "low_fps" }, framing: { size: 0.2, palm: 0.8 } } }); // not measured
-    expect((await store.history()).series[0]!.reference).toEqual({ "fingers_up/right/right": first.id });
-  });
-
-  it("are kept apart for pose 4 together and one at a time", async () => {
-    const a = await scan();
-    const both = await store.saveStep(a.id, about("both", { pose: "pointing" }), testSession());
-    const one = await store.saveStep(a.id, about("left", { pose: "pointing" }), testSession());
-    await store.saveResult(both.id, { right: framed(0.1), left: framed(0.1) });
-    await store.saveResult(one.id, { left: framed(0.1) });
-    expect((await store.history()).series[0]!.reference).toEqual({
-      "pointing/both/right": both.id, "pointing/both/left": both.id, "pointing/left/left": one.id,
-    });
-  });
-
-  it("are never a step where the phone was moved", async () => {
-    const a = await scan();
-    const s = await store.saveStep(a.id, about("right", { phoneMoved: true }), testSession());
-    await store.saveResult(s.id, { right: framed(0.2) });
-    expect((await store.history()).series[0]!.reference).toEqual({});
-  });
-
-  it("go when their scan is deleted", async () => {
-    const a = await scan(), b = await scan(1);
-    const s = await store.saveStep(a.id, about("right"), testSession());
-    await store.saveStep(b.id, about("right"), testSession());
-    await store.saveResult(s.id, { right: framed(0.2) });
-    await store.deleteScan(a.id);
-    expect((await store.history()).series[0]!.reference).toEqual({});
-  });
-});
-
 describe("differentFraming", () => {
-  const series: Series = { id: "s", startedAt: "", deviceId: "", note: "", reference: { "fingers_up/right/right": "ref" }, repeatable: null };
-  const results: Record<string, StepResult> = {
-    ref: { stepId: "ref", algorithmVersion: "", hands: { right: framed(0.2) } },
-    near: { stepId: "near", algorithmVersion: "", hands: { right: framed(0.23) } },
-    far: { stepId: "far", algorithmVersion: "", hands: { right: framed(0.3) } },
-    bad: { stepId: "bad", algorithmVersion: "", hands: { right: { result: { reason: "no_hand" }, framing: null } } },
+  let n = 0;
+  /** A measured recording of fingers up, right hand, at this minute, framed at this size (null: not measured). */
+  const rec = (minute: number, size: number | null, over: Partial<Step> = {}, deviceId = "d"): Recorded => {
+    const id = `r${n++}`;
+    const step: Step = { id, scanId: `scan-${id}`, startedAt: new Date(Date.UTC(2026, 11, 21, 8, minute)).toISOString(), aborted: null, frameCount: 1, ...about("right"), ...over };
+    const hands: StepResult["hands"] = size === null ? { right: { result: { reason: "no_hand" }, framing: null } } : { right: framed(size) };
+    return { step, result: { stepId: id, algorithmVersion: "", hands }, deviceId };
   };
-  const step = (id: string, over = {}) => ({ id, scanId: "x", startedAt: "", aborted: null, frameCount: 1, ...about("right"), ...over });
-  const mark = (id: string, over = {}) => differentFraming(step(id, over), results[id], series, (sid) => results[sid]);
+  const mark = (r: Recorded, all: Recorded[]) => differentFraming(r.step, r.result, r.deviceId, all);
 
-  it("compares a step with its reference", () => {
-    expect(mark("ref")).toEqual({ right: false });
-    expect(mark("near")).toEqual({ right: false });
-    expect(mark("far")).toEqual({ right: true });
+  it("the first recording of a pose and hand sets the usual framing", () => {
+    const r = rec(0, 0.2);
+    expect(mark(r, [r])).toEqual({ right: false });
   });
 
-  it("can't tell without a measurement or a reference", () => {
-    expect(mark("bad")).toEqual({ right: null });
-    expect(differentFraming(step("near", { pose: "rest" }), results.near, series, (sid) => results[sid])).toEqual({ right: null });
+  it("compares with the median of the recent recordings before it", () => {
+    const all = [rec(0, 0.2), rec(1, 0.21), rec(2, 0.19)];
+    const near = rec(3, 0.23), far = rec(4, 0.3);
+    expect(mark(near, [...all, near, far])).toEqual({ right: false });
+    expect(mark(far, [...all, near, far])).toEqual({ right: true });
+  });
+
+  it("gets used to a phone that stays in a new place after a few scans", () => {
+    const all = [rec(0, 0.2), rec(1, 0.2), rec(2, 0.2), rec(3, 0.2), rec(4, 0.2)];
+    for (let i = 0; i < 3; i++) all.push(rec(10 + i, 0.3)); // moved: marked while the old place is still most of the last 5
+    expect(mark(all[5]!, all)).toEqual({ right: true });
+    expect(mark(all[7]!, all)).toEqual({ right: true });
+    const later = rec(20, 0.3);
+    all.push(rec(14, 0.3), later); // now 4 of the last 5 are in the new place
+    expect(mark(later, all)).toEqual({ right: false });
+  });
+
+  it("compares each pose only with itself, and only on the same device", () => {
+    const all = [rec(0, 0.2), rec(1, 0.2, { pose: "rest" }), rec(2, 0.2, {}, "other phone")];
+    const rest = rec(5, 0.4, { pose: "rest" });
+    expect(mark(rest, [...all, rest])).toEqual({ right: true });
+    const newPose = rec(7, 0.4, { pose: "arm_out" }); // a pose never recorded before
+    expect(mark(newPose, [...all, newPose])).toEqual({ right: false });
+    const other = rec(6, 0.4, {}, "other phone");
+    expect(mark(other, [...all, other])).toEqual({ right: true }); // compared with the other phone's 0.2 only
+    expect(mark(rec(8, 0.4, {}, "third phone"), all)).toEqual({ right: false });
+  });
+
+  it("skips recordings that were not measured, and can't tell for one that wasn't", () => {
+    const all = [rec(0, 0.2), rec(1, null)];
+    expect(mark(rec(2, 0.21), all)).toEqual({ right: false });
+    expect(mark(rec(3, null), all)).toEqual({ right: null });
+  });
+
+  it("keeps fingers pointing together and one at a time apart", () => {
+    const both = rec(0, 0.2, { pose: "pointing", hand: "both" });
+    both.result!.hands.left = framed(0.2);
+    const one = rec(1, 0.4, { pose: "pointing", hand: "right" });
+    expect(mark(one, [both, one])).toEqual({ right: false });
   });
 
   it("is always different when the user said the phone moved", () => {
-    expect(mark("near", { phoneMoved: true })).toEqual({ right: true });
+    expect(mark(rec(1, 0.2, { phoneMoved: true }), [rec(0, 0.2)])).toEqual({ right: true });
   });
 
+  it("ignores tries in the same scan, and tries a later one in their scan replaced", () => {
+    const old = [rec(0, 0.2), rec(1, 0.4, { scanId: "earlier" }), rec(2, 0.2, { scanId: "earlier" })]; // too close, then redone well
+    const bad = rec(10, 0.4, { scanId: "today" });
+    const redo = rec(11, 0.2, { scanId: "today" });
+    const all = [...old, bad, redo];
+    expect(mark(redo, all)).toEqual({ right: false }); // not judged against today's bad try
+    expect(mark(bad, all)).toEqual({ right: true });
+  });
+
+  it("leaves a recording made after 'I moved the phone' out of the usual framing", () => {
+    const all = [rec(0, 0.2), rec(1, 0.35, { phoneMoved: true }), rec(2, 0.35, { phoneMoved: true })];
+    expect(mark(rec(3, 0.2), all)).toEqual({ right: false }); // back in the usual place: not marked
+    expect(mark(rec(4, 0.35), all)).toEqual({ right: true }); // the odd place again, unannounced: marked
+  });
+});
+
+describe("seriesAt", () => {
   it("finds a scan's series by date", () => {
-    const s = (id: string, startedAt: string) => ({ ...series, id, startedAt });
+    const s = (id: string, startedAt: string): Series => ({ id, startedAt, deviceId: "", note: "", reference: {}, repeatable: null });
     const all = [s("b", "2026-12-20"), s("a", "2026-12-13")];
     expect(seriesAt(all, "2026-12-15")!.id).toBe("a");
     expect(seriesAt(all, "2026-12-21")!.id).toBe("b");

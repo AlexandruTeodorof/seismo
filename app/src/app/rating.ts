@@ -1,4 +1,4 @@
-// Before the scan: the rating (before anything is measured), a comment, the length and how pose 4 is recorded.
+// Before the scan: the rating (before anything is measured), a comment, the length and how fingers pointing (pose 3) is recorded.
 import { planSteps, type Pointing } from "../capture/poses";
 import { button, card, ratingScale, segmented, textField } from "../ui/components";
 import { h } from "../ui/dom";
@@ -15,7 +15,7 @@ export interface ScanChoice {
 
 const PREFS = "seismo.scanPrefs";
 
-/** The length and pose 4 choice made last time. */
+/** The length and fingers pointing choice made last time. */
 function lastChoice(): Pick<ScanChoice, "durationS" | "pointing"> {
   try {
     const p = JSON.parse(localStorage.getItem(PREFS) ?? "{}");

@@ -7,11 +7,11 @@ import type { ScanView } from "./scanController";
 import { scanScreen, type CameraState } from "./scanScreen";
 
 const noop = () => {};
-const handlers = { record: noop, cancel: noop, stopAndRedo: noop, force: noop, skip: noop, togglePhoneMoved: noop, redo: noop, close: noop, cameraOn: noop };
+const handlers = { record: noop, cancel: noop, stopAndRedo: noop, force: noop, skip: noop, redo: noop, close: noop, cameraOn: noop };
 const step = { pose: "fingers_up", hand: "right" } as const;
 const view = (phase: ScanView["phase"]): ScanView => ({
   phase, index: 0, steps: [step], step, hint: null, matched: false, canForce: false, countdown: null,
-  elapsedS: phase === "recording" ? 3 : null, durationS: 30, phoneMoved: false, outcomes: [], interruption: null, lastTry: null,
+  elapsedS: phase === "recording" ? 3 : null, durationS: 30, outcomes: [], interruption: null, lastTry: null,
 });
 const live: CameraState = { ready: true, dims: { w: 720, h: 1280 }, message: null, canTurnOn: false };
 const hand: RawHand = { label: "right", score: 1, xy: ghostPoints("right", 720 / 1280) };
