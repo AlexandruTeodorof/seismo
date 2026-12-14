@@ -213,8 +213,8 @@ function render(): void {
           timelineRow({ icon: "flag", date: "22 Dec", title: "Neurologist visit", sub: "Dr. A" }))),
         item("mark() · right, left, hollow, flag, mute", row(mark("right"), mark("left"), mark("right", "hollow"), mark("flag"), mark("mute"))),
         item("metricTable()", card(metricTable({
-          head: ["Finger", "Frequency", "Movement"],
-          rows: ([["Index · control", "6.1", "0.3"], ["Middle", "6.0", "2.8"], ["Ring", "6.0", "3.1"], ["Little", "5.9", "2.6"]] as const).map(([f, hz, pct]) => [f, h("span", null, hz, h("span", { class: "sm-cell-unit" }, "Hz")), h("span", null, pct, h("span", { class: "sm-cell-unit" }, "% of hand"))]),
+          head: ["Where", "Frequency", "Movement"],
+          rows: ([["Thumb · less certain", "6.0", "1.1"], ["Index", "6.1", "0.3"], ["Middle", "6.0", "2.8"], ["Ring", "6.0", "3.1"], ["Little", "5.9", "2.6"], ["Wrist · whole hand", "6.0", "0.4"]] as const).map(([f, hz, pct]) => [f, h("span", null, hz, h("span", { class: "sm-cell-unit" }, "Hz")), h("span", null, pct, h("span", { class: "sm-cell-unit" }, "% of hand"))]),
         }))),
         item("inputField() · selectField()", h("div", { class: "sm-stack", style: "gap:14px" },
           inputField({ id: "ds-date", label: "Date", type: "date", value: "2026-12-21" }).el,

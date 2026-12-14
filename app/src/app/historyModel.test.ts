@@ -8,7 +8,7 @@ import { daysSince, fingerNumbers, poseMarks, scanDetail, timeline, type History
 
 const tip = (peakHz: number, rmsAmplitude: number) => ({ peakHz, rmsAmplitude }) as NonNullable<HandMetrics["fingers"]["index"]["tip"]>;
 const measured = (hz = 6, size = 0.02): HandMetrics =>
-  ({ valid: true, fingers: Object.fromEntries(FINGERS.map((f) => [f, { tip: tip(hz, f === "index" ? size / 10 : size), flexion: {} }])) }) as unknown as HandMetrics;
+  ({ valid: true, wrist: tip(hz, size / 4), fingers: Object.fromEntries(FINGERS.map((f) => [f, { tip: tip(hz, f === "index" ? size / 10 : size), flexion: {} }])) }) as unknown as HandMetrics;
 const FRAME = { size: 0.2, palm: 0.8 };
 
 let n = 0;
@@ -90,11 +90,15 @@ describe("scanDetail", () => {
     const d = scanDetail("a", { scans: [a], series: [], milestones: [] })!;
     expect(d.recordings.map((r) => [r.step.id, r.replaced])).toEqual([[first.id, true], [redo.id, false], [left.id, false], [both.id, false]]);
     expect(d.recordings[1]!.hands[0]!.fingers).toEqual([
-      { finger: "index", hz: 5.5, sizePct: expect.closeTo(0.3, 9) },
-      { finger: "middle", hz: 5.5, sizePct: expect.closeTo(3, 9) },
-      { finger: "ring", hz: 5.5, sizePct: expect.closeTo(3, 9) },
-      { finger: "little", hz: 5.5, sizePct: expect.closeTo(3, 9) },
+      { finger: "thumb", hz: 5.5, sizePct: expect.closeTo(3, 9), lessCertain: false },
+      { finger: "index", hz: 5.5, sizePct: expect.closeTo(0.3, 9), lessCertain: false },
+      { finger: "middle", hz: 5.5, sizePct: expect.closeTo(3, 9), lessCertain: false },
+      { finger: "ring", hz: 5.5, sizePct: expect.closeTo(3, 9), lessCertain: false },
+      { finger: "little", hz: 5.5, sizePct: expect.closeTo(3, 9), lessCertain: false },
+      { finger: "wrist", hz: 5.5, sizePct: expect.closeTo(0.75, 9), lessCertain: false },
     ]);
+    // fingers pointing often hides the thumb: its numbers are labelled less certain
+    expect(d.recordings[3]!.hands[0]!.fingers!.map((f) => f.lessCertain)).toEqual([true, false, false, false, false, false]);
     expect(d.recordings[2]!.hands[0]).toMatchObject({ mark: "pending", result: undefined, fingers: null });
     expect(d.recordings[3]!.hands.map((x) => [x.hand, x.mark, x.result === null])).toEqual([["right", "measured", false], ["left", "problem", true]]);
     expect(scanDetail("nope", { scans: [a], series: [], milestones: [] })).toBeNull();

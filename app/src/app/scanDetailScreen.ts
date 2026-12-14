@@ -4,7 +4,7 @@ import { badge, button, card, metricTable, sheet, stepRow, textField } from "../
 import { h } from "../ui/dom";
 import type { Key, Translator } from "../ui/i18n";
 import { wordmark } from "../ui/wordmark";
-import type { HandDetail, RecordingDetail, ScanDetail } from "./historyModel";
+import { THUMB_HIDDEN_IN, type HandDetail, type RecordingDetail, type ScanDetail } from "./historyModel";
 import { markEl } from "./historyScreen";
 import { num1, poseName, scanWhen, whyNotMeasured } from "./text";
 
@@ -31,7 +31,7 @@ function handBlock(tr: Translator, d: HandDetail, showHand: boolean): HTMLElemen
     metricTable({
       caption: handName,
       head: [t("colFinger"), t("colHz"), t("colSize")],
-      rows: d.fingers.map((f) => [t(`finger_${f.finger}` as Key), withUnit(num1(tr, f.hz), "Hz"), withUnit(num1(tr, f.sizePct), t("unitPctHand"))]),
+      rows: d.fingers.map((f) => [f.lessCertain ? `${t(`finger_${f.finger}` as Key)} · ${t("lessCertain")}` : t(`finger_${f.finger}` as Key), withUnit(num1(tr, f.hz), "Hz"), withUnit(num1(tr, f.sizePct), t("unitPctHand"))]),
     }),
   );
 }
@@ -55,6 +55,7 @@ function recording(tr: Translator, r: RecordingDetail): HTMLElement {
     { class: "sm-stack", style: `gap:8px;padding-bottom:14px;${r.replaced ? "opacity:.6" : ""}` },
     stepRow({ mark: marks, title: `${poseName(tr, step.pose)} · ${handText}`, sub: sub || undefined, status }),
     ...r.hands.map((x) => handBlock(tr, x, handsOf(step.hand).length > 1)),
+    THUMB_HIDDEN_IN.includes(step.pose) && r.hands.some((x) => x.fingers) ? h("p", { class: "sm-small" }, t("thumbNote")) : null,
   );
 }
 

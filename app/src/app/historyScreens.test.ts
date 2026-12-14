@@ -71,8 +71,10 @@ describe("scanDetailScreen", () => {
   it("shows each finger's frequency and movement with units, and the skipped steps", () => {
     const el = scanDetailScreen(tr, scanDetail("a", history)!, { back: noop, saveComment: async () => {}, deleteScan: noop });
     const rows = [...el.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => c.textContent));
-    expect(rows[0]).toEqual(["Index · control", "6.0Hz", "2.8% of hand"]); // the unit is its own span
-    expect(rows).toHaveLength(4);
+    expect(rows[0]).toEqual(["Thumb", "6.0Hz", "2.8% of hand"]); // the unit is its own span
+    expect(rows.map((r) => r[0])).toEqual(["Thumb", "Index", "Middle", "Ring", "Little", "Wrist · whole hand"]);
+    expect(el.textContent).not.toContain("partly hidden"); // fingers up shows the thumb well
+    expect(el.textContent).toContain("also shows any movement of the phone"); // the wrist row includes phone movement
     expect(el.textContent).toContain("Skipped: Rest (Left hand)");
     expect(el.textContent).toContain("not yet checked against a known size");
   });

@@ -65,13 +65,18 @@ export function poseMarks(scan: HistoryScan, h: History, all = recorded(h.scans)
 
 // ---- one scan in detail ----
 
-/** The fingers shown: the index is the control, the middle, ring and little fingers are the ones affected. */
-export const SHOWN_FINGERS: readonly Finger[] = ["index", "middle", "ring", "little"];
+/** Every finger, then the wrist: the whole hand's movement in the picture, so phone movement shows in it too (each fingertip
+ * is measured against the wrist, which cancels it). */
+export const SHOWN_PARTS: readonly (Finger | "wrist")[] = ["thumb", "index", "middle", "ring", "little", "wrist"];
+
+/** Poses where the thumb is often partly hidden behind the hand, so its numbers are less certain. */
+export const THUMB_HIDDEN_IN: readonly Pose[] = ["pointing", "rest"];
 
 export interface FingerNumbers {
-  finger: Finger;
-  hz: number | null; // the tip's main frequency
-  sizePct: number | null; // the tip's movement in the tremor band, as a % of the hand size (wrist to middle knuckle)
+  finger: Finger | "wrist";
+  hz: number | null; // main frequency
+  sizePct: number | null; // movement in the tremor band, as a % of the hand size (wrist to middle knuckle)
+  lessCertain: boolean; // the thumb in a pose that often hides it
 }
 
 export interface HandDetail {
@@ -93,11 +98,12 @@ export interface ScanDetail {
   skipped: Scan["skipped"]; // skipped and never recorded afterwards
 }
 
-export function fingerNumbers(r: HandResult | undefined): FingerNumbers[] | null {
+export function fingerNumbers(r: HandResult | undefined, pose?: Pose): FingerNumbers[] | null {
   if (!isMeasured(r)) return null;
-  return SHOWN_FINGERS.map((finger) => {
-    const tip = r.fingers[finger].tip;
-    return { finger, hz: tip?.peakHz ?? null, sizePct: tip ? tip.rmsAmplitude * 100 : null };
+  return SHOWN_PARTS.map((finger) => {
+    const m = finger === "wrist" ? r.wrist : r.fingers[finger].tip;
+    const lessCertain = finger === "thumb" && pose !== undefined && THUMB_HIDDEN_IN.includes(pose);
+    return { finger, hz: m?.peakHz ?? null, sizePct: m ? m.rmsAmplitude * 100 : null, lessCertain };
   });
 }
 
@@ -114,7 +120,7 @@ export function scanDetail(scanId: string, h: History): ScanDetail | null {
     replaced: handsOf(step.hand).every((hand) => latest(scan.steps, step.pose, hand)?.id !== step.id),
     hands: handsOf(step.hand).map((hand) => {
       const result = step.result?.hands[hand]?.result;
-      return { hand, mark: markOf(step, hand, scan.deviceId, all), result: step.result ? result ?? null : undefined, fingers: fingerNumbers(result) };
+      return { hand, mark: markOf(step, hand, scan.deviceId, all), result: step.result ? result ?? null : undefined, fingers: fingerNumbers(result, step.pose) };
     }),
   }));
   return { scan, recordings, skipped: scan.skipped };
