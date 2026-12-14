@@ -1,0 +1,143 @@
+// /design-system: every part of the app, built from the same code the screens use. Add each new part here.
+import "../ui/seismo.css";
+import { badge, button, card, countdown, dots, iconButton, mark, overlay, ratingScale, recordButton, segmented, textField } from "../ui/components";
+import { h, type Child } from "../ui/dom";
+import { ghostHand } from "../ui/ghostHand";
+import { pageTranslator, type Key } from "../ui/i18n";
+import { icon, ICON_NAMES } from "../ui/icons";
+import { langSwitch } from "../ui/langSwitch";
+import { wordmark } from "../ui/wordmark";
+
+const tr = pageTranslator();
+const root = document.getElementById("app")!;
+
+const COLOURS: [string, string, string][] = [
+  ["Night", "#0A0F12", "--sm-night"], ["Surface", "#10181C", "--sm-surface"], ["Line", "#1D282D", "--sm-line"],
+  ["Signal mint", "#49E2B4", "--sm-mint"], ["Ice", "#9CCBFF", "--sm-ice"], ["White", "#FFFFFF", "--sm-white"], ["Mute", "#8A979C", "--sm-mute"],
+  ["Amber", "#F2B84B", "--sm-amber"], ["Coral", "#FF7A6B", "--sm-coral"], ["Mist", "#F2F6F5", "--sm-mist"],
+  ["Deep mint", "#087A5C", "--sm-deep-mint"], ["Deep ice", "#2C6FB7", "--sm-deep-ice"], ["Deep amber", "#8A5A00", "--sm-deep-amber"], ["Slate", "#55636A", "--sm-slate"],
+];
+const DARK = new Set(["#0A0F12", "#10181C", "#1D282D", "#087A5C", "#2C6FB7", "#8A5A00", "#55636A"]);
+
+const TYPE: [string, string, string][] = [
+  ["sm-title", "Ține mâna nemișcată", "Inter 700 · 28/32"],
+  ["sm-heading", "Right hand, fingers up", "Inter 600 · 20/26"],
+  ["sm-body", "Hold still for 30 seconds. The phone stays where it is.", "Inter 400 · 16/24"],
+  ["sm-small", "Saved on this device. Nothing is sent anywhere.", "Inter 400 · 14/20 · mute"],
+  ["sm-label", "Mâna dreaptă · degete în sus", "JetBrains Mono 600 · 11/16 · caps"],
+];
+
+const CAMERA = "background:radial-gradient(circle at 55% 40%,#4a4640,#1c1a17 78%);border-radius:16px;padding:16px";
+const cap = (text: string) => h("p", { class: "sm-label" }, text);
+const row = (...c: Child[]) => h("div", { style: "display:flex;flex-wrap:wrap;gap:16px;align-items:center" }, ...c);
+const grid = (min: number, ...c: Child[]) => h("div", { style: `display:grid;grid-template-columns:repeat(auto-fill,minmax(${min}px,1fr));gap:16px;align-items:start` }, ...c);
+const pair = (...c: Child[]) => h("div", { style: "display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:24px;align-items:baseline" }, ...c);
+const item = (label: string, ...c: Child[]) => h("div", { class: "sm-stack" }, ...c, cap(label));
+
+function section(title: Key, fromKit: boolean, ...body: Child[]): HTMLElement {
+  return h(
+    "section",
+    { style: "display:flex;flex-direction:column;gap:16px;padding-top:28px;border-top:1px solid var(--sm-border)" },
+    row(h("h2", { class: "sm-heading" }, tr.t(title)), badge({ text: tr.t(fromKit ? "dsFromKit" : "dsAdded"), tone: fromKit ? "mute" : undefined })),
+    ...body,
+  );
+}
+
+function ghostSample(hand: "right" | "left", matched: boolean): HTMLElement {
+  const g = ghostHand(hand, matched).el;
+  g.style.position = "static";
+  g.style.width = "150px";
+  g.style.height = "225px";
+  return item(`${tr.t(hand === "right" ? "rightHand" : "leftHand")} · ${tr.t(matched ? "inPlace" : "waiting")}`,
+    h("div", { style: `${CAMERA};display:flex;justify-content:center` }, g));
+}
+
+function render(): void {
+  const t = tr.t.bind(tr);
+  const c23 = countdown(30, "right");
+  c23.set(23);
+  const c9 = countdown(30, "left");
+  c9.set(9);
+  root.className = "";
+  root.style.cssText = "max-width:1200px;margin:0 auto;padding:40px 24px 64px;display:flex;flex-direction:column;gap:32px";
+  root.replaceChildren(
+    h("header", { class: "sm-header" }, wordmark({ height: 30 }), langSwitch(tr)),
+    h("div", { class: "sm-stack" }, h("h1", { class: "sm-title" }, t("dsTitle")), h("p", { class: "sm-body is-mute", style: "max-width:760px" }, t("dsIntro"))),
+
+    section("dsColour", true,
+      h("p", { class: "sm-small" }, t("dsColourNote")),
+      grid(140, ...COLOURS.map(([name, hex, token]) =>
+        h("div", { style: `height:120px;border-radius:16px;padding:12px;display:flex;flex-direction:column;justify-content:flex-end;background:${hex};color:${DARK.has(hex) ? "#fff" : "#0A0F12"};box-shadow:inset 0 0 0 1px var(--sm-line)` },
+          h("p", { style: "font-weight:700;font-size:14px;line-height:18px" }, name),
+          h("p", { class: "sm-num", style: "font-size:12px;line-height:16px" }, hex),
+          h("p", { class: "sm-num", style: "font-size:11px;line-height:14px;opacity:.8" }, token)))),
+    ),
+
+    section("dsType", true,
+      ...TYPE.map(([cls, sample, spec]) => pair(h("p", { class: cls }, sample), cap(`.${cls} · ${spec}`))),
+      pair(h("p", { class: "sm-num", style: "font-size:44px;line-height:48px" }, "5.8", h("span", { class: "sm-unit" }, "Hz")), cap(".sm-num · .sm-unit · JetBrains Mono 600")),
+      row(wordmark(), h("div", { style: "background:var(--sm-mist);padding:10px 14px;border-radius:12px;display:inline-flex" }, wordmark({ tone: "on-light" })), cap("wordmark() · ≥ 120 px")),
+    ),
+
+    section("dsButtons", true,
+      row(
+        button({ label: t("startScan") }),
+        button({ label: t("startScan"), icon: "scan" }),
+        button({ label: "Save", size: "small" }),
+        button({ label: "Record again", variant: "secondary" }),
+        button({ label: "Skip this pose", variant: "ghost" }),
+        button({ label: t("startScan"), disabled: true }),
+      ),
+      row(
+        item(".sm-rec · ready", recordButton("ready", "Start recording").el),
+        item(".sm-rec.armed", recordButton("armed", "Cancel").el),
+        item(".sm-rec.on", recordButton("on", "Stop").el),
+        h("div", { style: CAMERA }, row(iconButton({ icon: "close", label: "Close" }), button({ label: "I moved the phone", size: "small", icon: "camera", onCamera: true }))),
+      ),
+    ),
+
+    section("dsBadges", true,
+      row(
+        badge({ text: "REC 00:12", tone: "right", dot: true }),
+        badge({ text: "Measured", icon: "check" }),
+        badge({ text: "Gaps · not measured", tone: "flag", icon: "flag" }),
+        badge({ text: "Saved on this device", tone: "mute" }),
+        badge({ text: t("rightHand"), tone: "right", dot: true }),
+        badge({ text: t("leftHand"), tone: "left", dot: true }),
+        badge({ text: "Sample data", tone: "mute" }),
+      ),
+    ),
+
+    section("dsIcons", true,
+      grid(104, ...ICON_NAMES.map((n) => card(h("div", { class: "sm-stack", style: "align-items:center" }, h("span", { class: "is-right" }, icon(n, 28)), h("p", { class: "sm-label", style: "text-transform:none;letter-spacing:0" }, n))))),
+    ),
+
+    section("dsInputs", false,
+      grid(320,
+        item("ratingScale()", ratingScale({ label: "0–10" }).el),
+        item("segmented()", h("div", { class: "sm-stack" },
+          segmented({ label: "Pointing", options: [{ value: true, text: "Both hands together" }, { value: false, text: "One hand at a time" }], value: true }).el,
+          segmented({ label: "Length", options: [{ value: 30, text: "30 s" }, { value: 60, text: "60 s" }], value: 30 }).el)),
+        item("textField() · langSwitch()", h("div", { class: "sm-stack" }, textField({ id: "ds-note", label: "Note · optional", placeholder: "Sleep, coffee, stress, medicine…" }).el, langSwitch(tr))),
+      ),
+    ),
+
+    section("dsStatus", false,
+      grid(240,
+        item("dots()", dots(7, 2).el),
+        item("mark()", row(mark("right"), mark("left"), mark("right", "hollow"), mark("left", "hollow"), mark("flag"))),
+        item("countdown()", row(c23.el, c9.el)),
+        item("card() · overlay()", h("div", { class: "sm-stack" },
+          card(h("p", { style: "font-weight:600" }, "Card"), h("p", { class: "sm-small" }, "Surface, 1 px line, 20 px corners.")),
+          h("div", { style: CAMERA }, overlay(h("p", { class: "sm-heading" }, "Move a little closer"), h("p", { class: "sm-small", style: "color:#C5CED1" }, "One instruction at a time."))))),
+      ),
+    ),
+
+    section("dsGhost", false,
+      grid(200, ghostSample("right", false), ghostSample("right", true), ghostSample("left", false), ghostSample("left", true)),
+    ),
+  );
+}
+
+tr.onChange(render);
+render();

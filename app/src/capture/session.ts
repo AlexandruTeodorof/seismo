@@ -19,7 +19,7 @@ export interface SessionMeta {
   clockFellBack: boolean | null; // the clock had to change source; null: from a version 1 file
   inputMirrored: boolean; // whether the frames given to MediaPipe were mirrored, which swaps its labels
   viewMode: "mirror" | "outline";
-  guide?: HandLabel; // ghost-hand guide used: this hand asked for, live picture and skeleton hidden while recording
+  guide?: HandLabel; // ghost-hand guide used: this hand asked for; skeleton hidden while recording (the live picture too, before 2026-12-14)
   userAgent: string;
   aborted: null | "hidden" | "resized" | "cap" | "stopped_early" | "stalled";
   plannedDurationS: number | null;

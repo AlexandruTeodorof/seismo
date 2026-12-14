@@ -23,7 +23,10 @@ Public repo: https://github.com/AlexandruTeodorof/seismo (`origin`). Never push 
 
 ## Workflow
 
-Build one stage at a time, with tests, and ask the founder before starting the next stage. Stage 1 (signal core) is done; Stage 2 is camera tracking.
+Build one stage at a time, with tests, and ask the founder before starting the next stage. Stage 1 (signal core) is done; Stage 2 is camera tracking; the app screens follow `docs/superpowers/plans/2026-12-14-stage2b-app-screens.md`.
+
+- Build with `/feature-dev:feature-dev`, review with `/code-review`, and test in the browser with Playwright.
+- Work on `main` only; no feature branches. Commit when the founder says so; never push without asking (pushing `main` deploys to production).
 
 ## Layout
 
@@ -31,7 +34,9 @@ Build one stage at a time, with tests, and ask the founder before starting the n
 app/        Vite + TypeScript. app/src/dsp = Stage 1 signal core (public entry: analyzeHand in analyze.ts)
             app/src/capture = Stage 2 camera, MediaPipe landmarker, frame loop, quality, session recording, analysis worker
             app/src/store = saved scans (IndexedDB via Dexie) and the backup file; not used by a page yet
-            app/src/lab = capture lab page (app/index.html) for device checks
+            app/src/lab = capture lab page (app/lab.html, served at /lab) for device checks
+            app/src/ui = design system: seismo.css (brand tokens and classes), parts, icons, ghost hand, RO/EN text
+            app/src/app = the app (app/index.html); app/src/design-system = /design-system, which shows every UI part
 analysis/   Python (numpy, scipy, pytest): independent SciPy reference; make_fixtures.py writes the fixtures
 fixtures/   reference/ = JSON produced by analysis/, read by the TS tests
 ```
@@ -54,6 +59,7 @@ Python (from `analysis/`):
 
 ## Architecture decisions
 
+- **Design system first.** Every UI part comes from `app/src/ui` and `seismo.css`, built on `brand/Seismo_Brand_Kit_v1.0`. A new part is added there and shown on `/design-system` before a screen uses it. Brand rules: the right hand is mint and the left hand is ice; amber flags only a recording problem, never a result; fonts are served from our own origin.
 - **Fixed 64 Hz analysis rate.** Every signal is resampled to 64 Hz, so a 4 s window is 256 samples (radix-2 FFT, no padding tricks) and all metrics share one time base regardless of camera fps.
 - **Band** is 2 to min(20, 0.45 x sourceFps) Hz (a 24 fps camera sees up to 10.8 Hz). sourceFps is the effective rate of detected frames.
 - **x, y only.** Never use MediaPipe z. Positions are normalised by hand size (wrist to middle MCP).

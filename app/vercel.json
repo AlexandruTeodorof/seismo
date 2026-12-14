@@ -2,6 +2,7 @@
   "framework": "vite",
   "buildCommand": "npm test && npm run build",
   "outputDirectory": "dist",
+  "cleanUrls": true,
   "headers": [
     {
       "source": "/(.*)",

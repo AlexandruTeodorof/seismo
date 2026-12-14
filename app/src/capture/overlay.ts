@@ -1,7 +1,7 @@
 import { HandLandmarker } from "@mediapipe/tasks-vision";
 import type { RawHand } from "./types";
 
-const COLORS = { left: "#ffd23f", right: "#2ee6d6" } as const;
+const COLORS = { left: "#9CCBFF", right: "#49E2B4" } as const; // brand: left hand ice, right hand mint
 const TAGS = { left: "L", right: "R" } as const; // the user's own hand
 
 /** Draws text centred at (x, y), un-mirrored: the canvas is mirrored by CSS. */

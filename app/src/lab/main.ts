@@ -159,7 +159,7 @@ function draw(): void {
   }
   const hand = ghostHand();
   if (hand && step.recording) {
-    drawOverlay(ctx, [], "outline", null); // measuring: only the still ghost, no live hand
+    drawOverlay(ctx, [], "mirror", null); // measuring: the live picture and the still ghost, without the skeleton
     drawGhost(ctx, hand, true);
     return;
   }
@@ -197,7 +197,7 @@ const step = new StepRunner({
     clock: "mediaTime",
     clockFellBack: false,
     inputMirrored: camera.inputMirrored,
-    viewMode: ghostHand() ? "outline" : viewMode(),
+    viewMode: ghostHand() ? "mirror" : viewMode(), // with the ghost, the live picture stays on
     guide: ghostHand() ?? undefined,
     userAgent: navigator.userAgent,
     aborted: null,

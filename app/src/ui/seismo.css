@@ -1,0 +1,98 @@
+/* Seismo design system, from brand/Seismo_Brand_Kit_v1.0. Every page uses these classes and the parts in app/src/ui.
+   A new part is added here, in app/src/ui, and on the /design-system page (app/src/design-system). */
+@font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;src:url('/fonts/inter-latin-ext-wght-normal.woff2') format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;src:url('/fonts/inter-latin-wght-normal.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:100 900;font-display:swap;src:url('/fonts/jetbrains-mono-latin-ext-wght-normal.woff2') format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:100 900;font-display:swap;src:url('/fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+
+/* ---- tokens (brand kit tokens.css) ---- */
+:root{
+  --sm-night:#0A0F12;--sm-surface:#10181C;--sm-line:#1D282D;--sm-mint:#49E2B4;--sm-ice:#9CCBFF;--sm-white:#FFFFFF;--sm-mute:#8A979C;
+  --sm-amber:#F2B84B;--sm-coral:#FF7A6B;--sm-mist:#F2F6F5;--sm-deep-mint:#087A5C;--sm-deep-ice:#2C6FB7;--sm-deep-amber:#8A5A00;--sm-slate:#55636A;
+  --sm-bg:var(--sm-night);--sm-card:var(--sm-surface);--sm-border:var(--sm-line);--sm-text:var(--sm-white);--sm-text-2:var(--sm-mute);
+  --sm-accent:var(--sm-mint);--sm-on-accent:var(--sm-night);--sm-right:var(--sm-mint);--sm-left:var(--sm-ice);--sm-flag:var(--sm-amber);--sm-error:var(--sm-coral);
+  --sm-font:'Inter',system-ui,sans-serif;--sm-font-mono:'JetBrains Mono',ui-monospace,monospace;--sm-radius:14px;--sm-radius-card:20px;
+  /* added for T7: overlays on the camera picture */
+  --sm-overlay:rgba(10,15,18,0.74);
+}
+[data-theme='light']{--sm-bg:var(--sm-mist);--sm-card:#FFFFFF;--sm-border:#D9E1DF;--sm-text:var(--sm-night);--sm-text-2:var(--sm-slate);--sm-accent:var(--sm-deep-mint);--sm-on-accent:#FFFFFF;--sm-right:var(--sm-deep-mint);--sm-left:var(--sm-deep-ice);--sm-flag:var(--sm-deep-amber);--sm-error:#B3261E}
+
+/* ---- base ---- */
+.sm{background:var(--sm-bg);color:var(--sm-text);font-family:var(--sm-font);font-size:16px;line-height:24px;box-sizing:border-box;-webkit-font-smoothing:antialiased}
+.sm *,.sm *::before,.sm *::after{box-sizing:border-box}
+.sm p,.sm h1,.sm h2,.sm h3{margin:0}
+.sm :focus-visible{outline:2px solid var(--sm-accent);outline-offset:2px}
+
+/* ---- type (brandbook p.10) ---- */
+.sm-title{font:700 28px/32px var(--sm-font)}
+.sm-heading{font:600 20px/26px var(--sm-font)}
+.sm-body{font:400 16px/24px var(--sm-font)}
+.sm-small{font:400 14px/20px var(--sm-font);color:var(--sm-text-2)}
+.sm-label{font:600 11px/16px var(--sm-font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--sm-text-2)}
+.sm-num{font-family:var(--sm-font-mono);font-weight:600;font-variant-numeric:tabular-nums}
+.sm-unit{color:var(--sm-text-2);font-size:.55em;margin-left:.2em}
+.is-right{color:var(--sm-right)}.is-left{color:var(--sm-left)}.is-flag{color:var(--sm-flag)}.is-mute{color:var(--sm-text-2)}
+
+/* ---- buttons (brand kit 05_UI_Elements) ---- */
+.sm-btn{font:600 16px/1 var(--sm-font);height:52px;padding:0 26px;border-radius:var(--sm-radius);display:inline-flex;align-items:center;justify-content:center;gap:10px;white-space:nowrap;border:none;cursor:pointer;text-decoration:none}
+.sm-btn svg{width:20px;height:20px}
+.sm-btn.primary{background:var(--sm-accent);color:var(--sm-on-accent)}
+.sm-btn.secondary{background:var(--sm-card);color:var(--sm-text);box-shadow:inset 0 0 0 1px var(--sm-border)}
+.sm-btn.ghost{background:none;color:var(--sm-accent);padding:0 14px}
+.sm-btn.disabled,.sm-btn:disabled{background:var(--sm-line);color:var(--sm-mute);cursor:default}
+.sm-btn.small{height:38px;font-size:14px;padding:0 16px;border-radius:11px;position:relative}
+.sm-btn.small::after{content:'';position:absolute;inset:-3px 0}
+.sm-btn.block{display:flex;width:100%}
+.sm-btn.on-camera{background:var(--sm-overlay);color:var(--sm-white);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+.sm-icon-btn{width:44px;height:44px;border-radius:22px;display:inline-flex;align-items:center;justify-content:center;border:none;background:var(--sm-overlay);color:var(--sm-white);cursor:pointer;text-decoration:none}
+.sm-icon-btn svg{width:20px;height:20px}
+/* record: white ring, mint dot; on = mint square */
+.sm-rec{width:76px;height:76px;border-radius:50%;box-shadow:inset 0 0 0 4px #fff;display:inline-flex;align-items:center;justify-content:center;border:none;background:rgba(10,15,18,.35);cursor:pointer;text-decoration:none;flex:none}
+.sm-rec i{width:58px;height:58px;border-radius:50%;background:var(--sm-mint);transition:all .2s}
+.sm-rec.on i{width:28px;height:28px;border-radius:7px}
+/* added for T7: armed = tapped, waiting for the hand */
+.sm-rec.armed i{width:58px;height:58px;background:transparent;box-shadow:inset 0 0 0 4px var(--sm-mint)}
+
+/* ---- badges ---- */
+.sm-badge{font:600 11px/1 var(--sm-font-mono);letter-spacing:.12em;text-transform:uppercase;height:28px;padding:0 12px;border-radius:14px;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;background:var(--sm-card);box-shadow:inset 0 0 0 1px var(--sm-border);color:var(--sm-text)}
+.sm-badge i{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.sm-badge svg{width:13px;height:13px}
+.sm-badge.on-camera{background:var(--sm-overlay);box-shadow:none}
+
+/* ---- surfaces ---- */
+.sm-card{background:var(--sm-card);border:1px solid var(--sm-border);border-radius:var(--sm-radius-card);padding:16px}
+.sm-overlay{background:var(--sm-overlay);border-radius:var(--sm-radius);padding:12px 14px;color:var(--sm-white);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.sm-divider{height:1px;background:var(--sm-border);border:none;margin:0}
+
+/* ---- added for T7: form controls ---- */
+.sm-scale{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.sm-scale button{height:48px;border-radius:12px;border:none;background:var(--sm-card);box-shadow:inset 0 0 0 1px var(--sm-border);color:var(--sm-text);font:600 17px/1 var(--sm-font-mono);cursor:pointer}
+.sm-scale button.is-on{background:var(--sm-accent);color:var(--sm-on-accent);box-shadow:none}
+.sm-seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;border-radius:var(--sm-radius);background:var(--sm-card);box-shadow:inset 0 0 0 1px var(--sm-border)}
+.sm-seg button{min-height:44px;border:none;border-radius:11px;background:none;color:var(--sm-text-2);font:600 14px/18px var(--sm-font);cursor:pointer;padding:6px 8px}
+.sm-seg button.is-on{background:var(--sm-line);color:var(--sm-text)}
+.sm-field{display:flex;flex-direction:column;gap:8px}
+.sm-field textarea,.sm-field input{font:400 16px/24px var(--sm-font);color:var(--sm-text);background:var(--sm-card);border:1px solid var(--sm-border);border-radius:var(--sm-radius);padding:12px 14px;resize:none}
+.sm-field textarea::placeholder{color:var(--sm-mute)}
+
+/* ---- added for T7: progress and status ---- */
+.sm-dots{display:inline-flex;gap:6px;align-items:center}
+.sm-dots span{width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--sm-mute)}
+.sm-dots span.done{background:var(--sm-mint);box-shadow:none}
+.sm-dots span.now{background:var(--sm-white);box-shadow:none;width:22px;border-radius:5px}
+.sm-mark{width:12px;height:12px;border-radius:50%;display:inline-block;background:currentColor;flex:none}
+.sm-mark.hollow{background:none;box-shadow:inset 0 0 0 2px currentColor}
+.sm-mark.flag{border-radius:3px;color:var(--sm-flag)}
+.sm-list{display:flex;flex-direction:column;gap:10px}
+
+/* ---- page layout ---- */
+html,body{margin:0;min-height:100%;background:var(--sm-bg)}
+.sm-page{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;gap:20px;padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));max-width:560px;margin:0 auto}
+.sm-header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.sm-stack{display:flex;flex-direction:column;gap:8px}
+.sm-lang{display:inline-flex}
+.sm-lang .sm-seg{grid-auto-columns:48px}
+.sm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---- ghost hand (SVG over the camera picture) ---- */
+.sm-ghost{position:absolute;pointer-events:none;overflow:visible}
