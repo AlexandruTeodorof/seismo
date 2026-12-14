@@ -1,3 +1,4 @@
+import type { NewStep } from "../store/store";
 import type { Session, SessionMeta } from "../capture/session";
 import { testMeta } from "./meta";
 
@@ -14,3 +15,12 @@ export function testSession(over: Partial<SessionMeta> = {}): Session {
     ],
   };
 }
+
+/** What a step asks for: fingers up with this hand, the phone on its side. */
+export const about = (hand: "left" | "right" | "both" = "right", over: Partial<NewStep> = {}): NewStep => ({
+  pose: "fingers_up",
+  hand,
+  orientation: "landscape",
+  phoneMoved: false,
+  ...over,
+});

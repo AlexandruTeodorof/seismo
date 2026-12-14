@@ -1,8 +1,9 @@
 // /design-system: every part of the app, built from the same code the screens use. Add each new part here.
 import "../ui/seismo.css";
-import { badge, button, card, countdown, dots, iconButton, mark, overlay, ratingScale, recordButton, segmented, textField } from "../ui/components";
+import { planSteps, placements, POSES } from "../capture/poses";
+import { badge, button, card, countdown, dots, iconButton, mark, overlay, ratingScale, recordButton, segmented, sheet, stepRow, textField } from "../ui/components";
 import { h, type Child } from "../ui/dom";
-import { ghostHand } from "../ui/ghostHand";
+import { ghostHand, placeGhost, poseTile } from "../ui/ghostHand";
 import { pageTranslator, type Key } from "../ui/i18n";
 import { icon, ICON_NAMES } from "../ui/icons";
 import { langSwitch } from "../ui/langSwitch";
@@ -51,6 +52,18 @@ function ghostSample(hand: "right" | "left", matched: boolean): HTMLElement {
   return item(`${tr.t(hand === "right" ? "rightHand" : "leftHand")} · ${tr.t(matched ? "inPlace" : "waiting")}`,
     h("div", { style: `${CAMERA};display:flex;justify-content:center` }, g));
 }
+
+/** The ghosts of a step on a camera-sized box, as the scan places them. */
+function scanSample(step: (typeof STEPS)[number], w: number, ht: number, matched: boolean): HTMLElement {
+  const stage = h("div", { style: `position:relative;width:${w}px;height:${ht}px;border-radius:16px;overflow:hidden;background:radial-gradient(circle at 55% 40%,#4a4640,#1c1a17 78%)` });
+  for (const p of placements(step, w, ht)) {
+    const g = ghostHand(p.hand, matched);
+    placeGhost(g.el, p, w, ht);
+    stage.append(g.el);
+  }
+  return item(`${step.pose} · ${step.hand} · ${w > ht ? "sideways" : "upright"}`, stage);
+}
+const STEPS = planSteps("together").filter((s) => s.hand !== "left");
 
 function render(): void {
   const t = tr.t.bind(tr);
@@ -135,6 +148,38 @@ function render(): void {
 
     section("dsGhost", false,
       grid(200, ghostSample("right", false), ghostSample("right", true), ghostSample("left", false), ghostSample("left", true)),
+      cap("placeGhost() · the four poses, upright"),
+      grid(200, ...STEPS.slice(0, 4).map((st, i) => scanSample(st, 180, 320, i % 2 === 1))),
+      cap("placeGhost() · sideways"),
+      grid(330, ...STEPS.slice(0, 4).map((st, i) => scanSample(st, 320, 180, i % 2 === 1))),
+      cap("poseTile()"),
+      row(...POSES.map((pose) => poseTile({ pose, hand: pose === "pointing" ? "both" : "right" })), poseTile({ pose: "fingers_up", hand: "left" })),
+    ),
+
+    section("dsScan", false,
+      grid(320,
+        item("stepRow()", card(
+          stepRow({ mark: mark("right"), title: "Fingers up · Right hand", status: badge({ text: "Measured", icon: "check" }), action: button({ label: "Redo", size: "small", variant: "ghost" }) }),
+          stepRow({ mark: mark("left", "hollow"), title: "Arm out, palm down · Left hand", sub: "Different framing", status: badge({ text: "Measured", icon: "check" }) }),
+          stepRow({ mark: mark("flag"), title: "Rest · Right hand", sub: "check which hand you used", status: badge({ text: "Not measured", tone: "flag", icon: "flag" }) }),
+          stepRow({ mark: mark("right", "hollow"), title: "Fingers pointing · Both hands", status: badge({ text: "Skipped", tone: "mute" }) }),
+        )),
+        item("sheet()", h("div", { style: "position:relative;height:260px;border-radius:16px;overflow:hidden;transform:translateZ(0)" },
+          (() => {
+            const s = sheet({ title: "End the scan?", body: "The recordings already made are kept.", actions: [{ label: "End scan" }, { label: "Keep going", variant: "secondary" }] });
+            s.style.position = "absolute";
+            return s;
+          })())),
+        item(".sm-btn.on-camera.is-on", h("div", { style: CAMERA }, row(
+          (() => {
+            const b = button({ label: "I moved the phone", size: "small", icon: "camera", onCamera: true });
+            b.classList.add("is-on");
+            return b;
+          })(),
+          button({ label: "Skip", size: "small", icon: "arrow", onCamera: true }),
+          button({ label: "Start anyway", size: "small", onCamera: true }),
+        ))),
+      ),
     ),
   );
 }

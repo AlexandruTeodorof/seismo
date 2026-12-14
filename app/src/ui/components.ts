@@ -147,3 +147,31 @@ export function textField(o: { id: string; label: string; placeholder?: string; 
 // ---- surfaces ----
 export const card = (...children: Child[]) => h("div", { class: "sm-card" }, ...children);
 export const overlay = (...children: Child[]) => h("div", { class: "sm-overlay" }, ...children);
+
+/** A question over the screen, with its answers; closes itself on an answer. */
+export function sheet(o: { title: string; body?: string; actions: ButtonOptions[] }): HTMLDivElement {
+  const titleId = `sm-sheet-${Math.random().toString(36).slice(2)}`;
+  const el: HTMLDivElement = h(
+    "div",
+    { class: "sm-sheet-back" },
+    h(
+      "div",
+      { class: "sm-sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": titleId },
+      h("p", { class: "sm-heading", id: titleId }, o.title),
+      o.body ? h("p", { class: "sm-small" }, o.body) : null,
+      h("div", { class: "sm-sheet-actions" }, ...o.actions.map((a) => button({ ...a, block: true, onClick: (e) => (el.remove(), a.onClick?.(e)) }))),
+    ),
+  );
+  return el;
+}
+
+/** One step of a scan in a list: its mark, what it was, and what became of it. */
+export function stepRow(o: { mark: HTMLElement; title: string; sub?: string; status: HTMLElement; action?: HTMLElement | null }): HTMLDivElement {
+  return h(
+    "div",
+    { class: "sm-step-row" },
+    o.mark,
+    h("div", { class: "sm-step-text" }, h("p", { style: "font-weight:600" }, o.title), o.sub ? h("p", { class: "sm-small" }, o.sub) : null),
+    h("div", { class: "sm-step-end" }, o.status, o.action ?? null),
+  );
+}

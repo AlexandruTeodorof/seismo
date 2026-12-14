@@ -1,7 +1,8 @@
 // The ghost hand, style A (glass): one continuous outline with soft shading inside.
 // Drawn as SVG over the camera picture. White while waiting, the hand's colour (mint or ice) once the hand is in place.
+import { placements, type Placement, type PlannedStep } from "../capture/poses";
 import type { HandLabel } from "../capture/types";
-import { svg } from "./dom";
+import { h, svg } from "./dom";
 
 /** A right hand, back towards the camera, fingers up, as seen on the mirrored picture (thumb on the right). */
 const OUTLINE =
@@ -56,4 +57,46 @@ export function ghostHand(hand: HandLabel, matched = false) {
   el.style.transform = hand === "left" ? "scaleX(-1)" : "";
   setMatched(matched);
   return { el, setMatched };
+}
+
+/**
+ * The CSS matrix that puts the drawing over a placement on a stage w x h px: its wrist and middle knuckle on the
+ * placement's, stretched across by the placement's width, mirrored for the left hand and for a flipped pose.
+ */
+export function ghostMatrix(p: Placement, w: number, h: number): [number, number, number, number, number, number] {
+  const [wx, wy] = GHOST_SVG.wrist, [kx, ky] = GHOST_SVG.middleKnuckle;
+  const ax = kx - wx, ay = ky - wy, la = Math.hypot(ax, ay);
+  const bx = (p.knuckle[0] - p.wrist[0]) * w, by = (p.knuckle[1] - p.wrist[1]) * h, lb = Math.hypot(bx, by);
+  const ua = [ax / la, ay / la], na = [-ua[1]!, ua[0]!]; // along and across the drawing
+  const ub = [bx / lb, by / lb], nb = [-ub[1]!, ub[0]!]; // and the placement
+  const s = lb / la;
+  const k = s * p.width * ((p.hand === "left") !== p.flip ? -1 : 1);
+  const m11 = s * ub[0]! * ua[0]! + k * nb[0]! * na[0]!;
+  const m12 = s * ub[0]! * ua[1]! + k * nb[0]! * na[1]!;
+  const m21 = s * ub[1]! * ua[0]! + k * nb[1]! * na[0]!;
+  const m22 = s * ub[1]! * ua[1]! + k * nb[1]! * na[1]!;
+  const tx = p.wrist[0] * w - (m11 * wx + m12 * wy);
+  const ty = p.wrist[1] * h - (m21 * wx + m22 * wy);
+  return [m11, m21, m12, m22, tx, ty];
+}
+
+/** Puts a ghost (from ghostHand) over its placement, on a stage w x h px (the picture as shown). */
+export function placeGhost(el: SVGSVGElement, p: Placement, w: number, h: number): void {
+  el.style.left = "0";
+  el.style.top = "0";
+  el.style.width = `${GHOST_SVG.width}px`;
+  el.style.height = `${GHOST_SVG.height}px`;
+  el.style.transformOrigin = "0 0";
+  el.style.transform = `matrix(${ghostMatrix(p, w, h).map((v) => +v.toFixed(4)).join(",")})`;
+}
+
+/** A small picture of a step's pose, through the user's eyes: its ghosts on a dark tile. */
+export function poseTile(step: PlannedStep, size = 52): HTMLDivElement {
+  const tile = h("div", { class: "sm-pose-tile", style: `width:${size}px;height:${size}px`, "aria-hidden": "true" });
+  for (const p of placements(step, size, size)) {
+    const g = ghostHand(p.hand).el;
+    placeGhost(g, p, size, size);
+    tile.append(g);
+  }
+  return tile;
 }

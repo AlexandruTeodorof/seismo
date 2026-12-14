@@ -122,7 +122,7 @@ describe("analyzeSession", () => {
       return analyzeSession({ ...s, frames: s.frames.filter((f) => f.tS! <= atS) });
     };
     expect(stopped(29.6)).toEqual({ ...analyzeSession(record(false)), aborted: "hidden" });
-    expect(stopped(29.4)).toEqual({ left: null, right: { reason: "incomplete" }, aborted: "hidden" });
+    expect(stopped(29.4)).toEqual({ left: null, right: { reason: "incomplete" }, aborted: "hidden", framing: { left: null, right: null } });
   });
 
   it("counts frames missing at either end of the window", () => {

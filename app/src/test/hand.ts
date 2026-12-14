@@ -1,3 +1,6 @@
+import { ghostPoints } from "../capture/ghost";
+import { poseTarget, type Placement } from "../capture/poses";
+import type { RawHand } from "../capture/types";
 // Shared synthetic open hand in normalised image coords: wrist–middle-MCP distance 0.2 (the hand size).
 export type P = [number, number];
 
@@ -26,3 +29,30 @@ export function handXy(pts: P[]): Float32Array {
   });
   return xy;
 }
+
+/**
+ * A hand lying on its ghost: the lab's ghost shape, turned and stretched like the drawing, then changed by
+ * scale (about the ghost's centre) and moved by dx, dy (square units).
+ */
+export function onGhost(p: Placement, aspect: number, { scale = 1, dx = 0, dy = 0, label = p.hand } = {}): RawHand {
+  const t = poseTarget(p, aspect);
+  const flat = ghostPoints(p.hand, aspect, t); // fingers straight up from the wrist
+  const kx = (1 - p.knuckle[0] - t.wristX) * aspect, ky = p.knuckle[1] - t.wristY;
+  const len = Math.hypot(kx, ky);
+  const [ux, uy] = [kx / len, ky / len]; // along the hand
+  const [vx, vy] = [-uy, ux]; // across
+  const cx = kx / 2, cy = ky / 2;
+  const xy = new Float32Array(42);
+  for (let i = 0; i < 21; i++) {
+    const across = (flat[2 * i]! - t.wristX) * aspect * p.width; // square units, sideways from the wrist
+    const along = -(flat[2 * i + 1]! - t.wristY); // up the fingers
+    let x = across * vx + along * ux;
+    let y = across * vy + along * uy;
+    x = cx + (x - cx) * scale + dx;
+    y = cy + (y - cy) * scale + dy;
+    xy[2 * i] = t.wristX + x / aspect;
+    xy[2 * i + 1] = t.wristY + y;
+  }
+  return { label, score: 0.9, xy };
+}
+

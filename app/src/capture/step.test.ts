@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Session, SessionMeta } from "../capture/session";
+import type { Session, SessionMeta } from "./session";
 import { StepRunner, type EndReason } from "./step";
 
 const META: SessionMeta = {

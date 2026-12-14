@@ -1,13 +1,14 @@
 // Everything Seismo saves, on this device only. Pages use this class and never the database itself.
-import type { HandResult } from "../capture/analyzeSession";
+import type { Pose, StepHand } from "../capture/poses";
 import type { Session } from "../capture/session";
-import type { HandLabel } from "../capture/types";
 import { ALGORITHM_VERSION } from "../dsp/types";
 import { BackupWriter } from "./backup";
 import { SeismoDb } from "./db";
-import type { History, Milestone, Scan, Series, Step, StepWithResult } from "./types";
+import { isMeasured, seriesAt } from "./marks";
+import { referenceKey, type History, type Milestone, type Scan, type Series, type Step, type StepResult, type StepWithResult } from "./types";
 
-export type NewScan = Pick<Scan, "rating" | "comment" | "lastMedication" | "durationS">;
+export type NewScan = Pick<Scan, "rating" | "comment" | "lastMedication" | "durationS" | "pointing">;
+export type NewStep = Pick<Step, "pose" | "hand" | "orientation" | "phoneMoved">;
 
 export class Store {
   private db: SeismoDb;
@@ -21,21 +22,36 @@ export class Store {
   }
 
   // ---- scans ----
-  /** Saves the rating, before anything is measured. */
+  /** Saves the rating, before anything is measured. The first scan also starts the first series. */
   startScan(scan: NewScan, now = new Date()): Promise<Scan> {
     const { db } = this;
-    return db.transaction("rw", db.scans, db.settings, async () => {
+    return db.transaction("rw", db.scans, db.series, db.settings, async () => {
       if (!(scan.rating >= 0 && scan.rating <= 10)) throw new Error(`rating must be 0 to 10, not ${scan.rating}`);
+      const deviceId = await this.deviceId();
       const row: Scan = {
         ...scan,
         id: crypto.randomUUID(),
         startedAt: now.toISOString(),
         utcOffsetMin: 0 - now.getTimezoneOffset(),
-        deviceId: await this.deviceId(),
+        deviceId,
+        skipped: [],
         appVersion: import.meta.env.VITE_APP_VERSION ?? "dev",
       };
+      if ((await db.series.count()) === 0) {
+        await db.series.add({ id: crypto.randomUUID(), startedAt: row.startedAt, deviceId, note: "", reference: {}, repeatable: null });
+      }
       await db.scans.add(row);
       return row;
+    });
+  }
+
+  /** The user chose not to record this step. */
+  async skipStep(scanId: string, pose: Pose, hand: StepHand, now = new Date()): Promise<void> {
+    const { db } = this;
+    await db.transaction("rw", db.scans, async () => {
+      const scan = await db.scans.get(scanId);
+      if (!scan) throw new Error(`no scan ${scanId}`);
+      await db.scans.update(scanId, { skipped: [...scan.skipped, { pose, hand, at: now.toISOString() }] });
     });
   }
 
@@ -67,27 +83,32 @@ export class Store {
       const stepIds = await db.steps.where({ scanId }).primaryKeys();
       await Promise.all([db.scans.delete(scanId), db.steps.bulkDelete(stepIds), db.recordings.bulkDelete(stepIds), db.results.bulkDelete(stepIds)]);
       await db.series.toCollection().modify((s) => {
-        for (const hand of ["left", "right"] as const) if (stepIds.includes(s.reference[hand]!)) s.reference[hand] = null;
+        for (const [key, id] of Object.entries(s.reference)) if (stepIds.includes(id)) delete s.reference[key as keyof Series["reference"]];
       });
     });
   }
 
   // ---- steps ----
-  /** Saves one hand's recording, whole or not at all. Rejects when it can't (e.g. the phone is full). */
-  saveStep(scanId: string, hand: HandLabel, session: Session): Promise<Step> {
+  /** Saves one recording, whole or not at all. Rejects when it can't (e.g. the phone is full). */
+  saveStep(scanId: string, about: NewStep, session: Session): Promise<Step> {
     const { db } = this;
     const step: Step = {
       id: crypto.randomUUID(),
       scanId,
-      hand,
-      condition: "outstretched",
-      framing: "close",
+      pose: about.pose,
+      hand: about.hand,
+      orientation: about.orientation,
+      phoneMoved: about.phoneMoved,
       startedAt: session.meta.createdAt,
       aborted: session.meta.aborted,
       frameCount: session.frames.length,
     };
     return db.transaction("rw", db.scans, db.steps, db.recordings, async () => {
-      if (!(await db.scans.get(scanId))) throw new Error(`no scan ${scanId}`);
+      const scan = await db.scans.get(scanId);
+      if (!scan) throw new Error(`no scan ${scanId}`);
+      // recorded after all: no longer skipped
+      const skipped = scan.skipped.filter((x) => x.pose !== step.pose || x.hand !== step.hand);
+      if (skipped.length !== scan.skipped.length) await db.scans.update(scanId, { skipped });
       await db.steps.add(step);
       await db.recordings.add({ stepId: step.id, session });
       return step;
@@ -98,11 +119,27 @@ export class Store {
     return (await this.db.recordings.get(stepId))?.session ?? null;
   }
 
-  async saveResult(stepId: string, result: HandResult, algorithmVersion = ALGORITHM_VERSION): Promise<void> {
+  /**
+   * Saves what was measured. A hand measured with no "I moved the phone" becomes the framing reference of its
+   * pose and hand when its series has none yet.
+   */
+  async saveResult(stepId: string, hands: StepResult["hands"], algorithmVersion = ALGORITHM_VERSION): Promise<void> {
     const { db } = this;
-    await db.transaction("rw", db.steps, db.results, async () => {
-      // the scan may have been deleted while this was being worked out
-      if (await db.steps.get(stepId)) await db.results.put({ stepId, algorithmVersion, result });
+    await db.transaction("rw", [db.scans, db.steps, db.results, db.series], async () => {
+      const step = await db.steps.get(stepId);
+      if (!step) return; // the scan may have been deleted while this was being worked out
+      await db.results.put({ stepId, algorithmVersion, hands });
+      const scan = await db.scans.get(step.scanId);
+      const series = scan && seriesAt(await db.series.toArray(), scan.startedAt);
+      if (!series || step.phoneMoved) return;
+      let changed = false;
+      for (const [hand, outcome] of Object.entries(hands)) {
+        const key = referenceKey(step.pose, step.hand, hand as keyof typeof hands);
+        if (series.reference[key] || !outcome.framing || !isMeasured(outcome.result)) continue;
+        series.reference[key] = stepId;
+        changed = true;
+      }
+      if (changed) await db.series.put(series);
     });
   }
 

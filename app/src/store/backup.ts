@@ -14,7 +14,7 @@ export class BackupWriter {
   private first = true;
 
   start(createdAt: string): string {
-    const head = JSON.stringify({ format: "seismo-backup", formatVersion: 1, createdAt });
+    const head = JSON.stringify({ format: "seismo-backup", formatVersion: 2, createdAt });
     return `${head.slice(0, -1)},"records":[`;
   }
 
@@ -41,7 +41,8 @@ export function parseBackup(text: string): Backup {
     throw new Error("The backup is cut short or damaged.");
   }
   if (raw?.format !== "seismo-backup" || !Array.isArray(raw.records)) throw new Error("This is not a Seismo backup.");
-  if (raw.formatVersion !== 1) throw new Error(`This backup is version ${raw.formatVersion}, which this app cannot read.`);
+  // Version 1 never left a device: no page saved scans before version 2.
+  if (raw.formatVersion !== 2) throw new Error(`This backup is version ${raw.formatVersion}, which this app cannot read.`);
 
   const out = { createdAt: raw.createdAt, counts: raw.counts, ...Object.fromEntries(TABLES.map((t) => [t, []])) } as unknown as Backup;
   for (const { table, row } of raw.records as { table: keyof Tables; row: any }[]) {

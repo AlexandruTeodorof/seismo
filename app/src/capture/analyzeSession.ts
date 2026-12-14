@@ -1,6 +1,7 @@
 import { analyzeHand, type HandMetrics, type Insufficient } from "../dsp/analyze";
 import type { LandmarkFrame } from "../dsp/landmarks";
 import { followHand, unclearHand } from "./follow";
+import { measureFraming, type Framing } from "./framing";
 import { labelFrame, toHandFrames } from "./hands";
 import { COMPARISON_WINDOW, coversWindow, type Session, type SessionMeta } from "./session";
 import type { CapturedFrame, HandLabel, RecordedFrame } from "./types";
@@ -13,6 +14,7 @@ export interface SessionAnalysis {
   left: HandResult;
   right: HandResult;
   aborted: SessionMeta["aborted"]; // a recording stopped after the window is still measured
+  framing: Record<HandLabel, Framing | null>; // how each hand was framed; null: not enough of it seen
 }
 
 export function analyzeSession(s: Session): SessionAnalysis {
@@ -26,25 +28,39 @@ export function analyzeSession(s: Session): SessionAnalysis {
     return analyzeHand(inWindow(toHandFrames(frames, label, aspect)));
   };
   const byLabel = (frames: RecordedFrame[]) => frames.map((f) => labelFrame(f, inputMirrored)).filter((f) => f !== null);
+  const framed = (frames: CapturedFrame[], label: HandLabel) => (complete ? measureFraming(frames, label, aspect) : null);
 
   if (!guide) {
     const frames = byLabel(s.frames);
-    return { left: measure(frames, "left"), right: measure(frames, "right"), aborted };
+    return {
+      left: measure(frames, "left"),
+      right: measure(frames, "right"),
+      aborted,
+      framing: { left: framed(frames, "left"), right: framed(frames, "right") },
+    };
   }
 
   // One hand was asked for: follow it. Any other hand still goes by its label.
   const followed = followHand(s.frames, guide, inputMirrored, aspect);
+  const askedFrames: CapturedFrame[] = followed.map(({ tS, hand }) => ({ tS, hands: hand ? [{ label: guide, score: hand.score, xy: hand.xy }] : [] }));
   const asked = (): HandResult => {
     if (complete) {
       const seen = s.frames.some((f) => f.hands.length > 0);
       const wrong = followed.every((f) => f.hand === null) ? seen : unclearHand(followed.filter(isInWindow));
       if (wrong) return { reason: "wrong_hand" };
     }
-    return measure(followed.map(({ tS, hand }) => ({ tS, hands: hand ? [{ label: guide, score: hand.score, xy: hand.xy }] : [] })), guide);
+    return measure(askedFrames, guide);
   };
   const other: HandLabel = guide === "left" ? "right" : "left";
-  const rest = measure(byLabel(followed.map((f) => ({ tS: f.tS, times: null, hands: f.rest }))), other);
-  return guide === "left" ? { left: asked(), right: rest, aborted } : { left: rest, right: asked(), aborted };
+  const restFrames = byLabel(followed.map((f) => ({ tS: f.tS, times: null, hands: f.rest })));
+  const rest = measure(restFrames, other);
+  const result = asked();
+  const wrong = result !== null && "reason" in result && result.reason === "wrong_hand";
+  const askedFraming = wrong ? null : framed(askedFrames, guide);
+  const restFraming = framed(restFrames, other);
+  return guide === "left"
+    ? { left: result, right: rest, aborted, framing: { left: askedFraming, right: restFraming } }
+    : { left: rest, right: result, aborted, framing: { left: restFraming, right: askedFraming } };
 }
 
 const isInWindow = (f: { tS: number }) => f.tS >= COMPARISON_WINDOW.startS && f.tS <= COMPARISON_WINDOW.endS;

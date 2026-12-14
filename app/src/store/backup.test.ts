@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { testSession } from "../test/session";
+import { about, testSession } from "../test/session";
 import { parseBackup } from "./backup";
 import { Store } from "./store";
 
@@ -10,12 +10,12 @@ beforeEach(() => (store = new Store(`backup-${name++}`)));
 afterEach(() => store.close());
 
 async function fill() {
-  const a = await store.startScan({ rating: 4, comment: "quote \" and\nnew line", lastMedication: null, durationS: 30 });
-  const r = await store.saveStep(a.id, "right", testSession());
-  const l = await store.saveStep(a.id, "left", testSession({ aborted: "stalled" }));
-  await store.saveResult(r.id, { reason: "low_fps" });
+  const a = await store.startScan({ rating: 4, comment: "quote \" and\nnew line", lastMedication: null, durationS: 30, pointing: "together" });
+  const r = await store.saveStep(a.id, about("right"), testSession());
+  const l = await store.saveStep(a.id, about("left"), testSession({ aborted: "stalled" }));
+  await store.saveResult(r.id, { right: { result: { reason: "low_fps" }, framing: null } });
   await store.putMilestone({ id: "m", date: "2027-01-15", type: "visit", name: "", dose: "", note: "ă" });
-  await store.putSeries({ id: "s", startedAt: "2026-12-13T00:00:00.000Z", deviceId: "d", note: "", reference: { left: null, right: r.id }, repeatable: true });
+  await store.putSeries({ id: "s", startedAt: "2026-12-13T00:00:00.000Z", deviceId: "d", note: "", reference: { "fingers_up/right/right": r.id }, repeatable: true });
   return { a, r, l };
 }
 
@@ -31,8 +31,8 @@ describe("backup", () => {
     expect(new Set(got.steps)).toEqual(new Set([r, l]));
     expect(got.results).toEqual([h.scans[0]!.steps.find((s) => s.id === r.id)!.result]);
     expect(got.milestones).toEqual(h.milestones);
-    expect(got.series).toEqual(h.series);
-    expect(got.counts).toEqual({ scans: 1, steps: 2, recordings: 2, results: 1, series: 1, milestones: 1 });
+    expect([...got.series].sort((x, y) => x.startedAt.localeCompare(y.startedAt))).toEqual(h.series);
+    expect(got.counts).toEqual({ scans: 1, steps: 2, recordings: 2, results: 1, series: 2, milestones: 1 }); // the first scan starts a series
     for (const s of [r, l]) {
       const back = got.recordings.find((x) => x.stepId === s.id)!.session;
       const was = (await store.getSession(s.id))!;
@@ -78,7 +78,7 @@ describe("backup", () => {
     for (const table of ["scans", "steps", "recordings", "results", "series", "milestones"]) {
       expect(damaged((b) => (b.records.push(b.records[at(b, table)]), b.counts[table]++))).toThrow("twice");
     }
-    expect(damaged((b) => (b.formatVersion = 2))).toThrow("version 2");
+    expect(damaged((b) => (b.formatVersion = 1))).toThrow("version 1");
     expect(damaged((b) => (b.format = "other"))).toThrow("not a Seismo backup");
     expect(damaged(() => {})).not.toThrow();
   });

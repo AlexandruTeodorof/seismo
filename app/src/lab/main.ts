@@ -15,7 +15,7 @@ import type { HandLabel, RawHand, RecordedFrame } from "../capture/types";
 import { ALGORITHM_VERSION } from "../dsp/types";
 import { downloadSession, renderResults } from "./results";
 import { formatStatus, HandQualityBuffers } from "./status";
-import { END_TEXT, StepRunner } from "./step";
+import { END_TEXT, StepRunner } from "../capture/step";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const video = $<HTMLVideoElement>("video");

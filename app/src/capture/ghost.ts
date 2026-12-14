@@ -18,6 +18,13 @@ export const GHOST = {
   forceAfterS: 20,
 } as const;
 
+/** Where the ghost's wrist is (fractions of the image, unmirrored) and its hand size (square units). */
+export interface PoseTarget {
+  wristX: number;
+  wristY: number;
+  handSize: number;
+}
+
 /** Back of a right hand facing the camera, fingers up (unmirrored). Wrist at 0,0; unit = wrist to middle knuckle. */
 const RIGHT_HAND: readonly (readonly [number, number])[] = [
   [0, 0],
@@ -29,11 +36,11 @@ const RIGHT_HAND: readonly (readonly [number, number])[] = [
 ];
 
 /** The ghost in unmirrored image coordinates, like MediaPipe's landmarks. */
-export function ghostPoints(hand: HandLabel, aspect: number): Float32Array {
+export function ghostPoints(hand: HandLabel, aspect: number, target: PoseTarget = GHOST): Float32Array {
   const out = new Float32Array(42);
   RIGHT_HAND.forEach(([x, y], i) => {
-    out[2 * i] = GHOST.wristX + ((hand === "right" ? x : -x) * GHOST.handSize) / aspect;
-    out[2 * i + 1] = GHOST.wristY + y * GHOST.handSize;
+    out[2 * i] = target.wristX + ((hand === "right" ? x : -x) * target.handSize) / aspect;
+    out[2 * i + 1] = target.wristY + y * target.handSize;
   });
   return out;
 }
@@ -41,7 +48,12 @@ export function ghostPoints(hand: HandLabel, aspect: number): Float32Array {
 export type GuideHint = "show" | "use" | "palm" | "point" | "closer" | "back" | "align" | "whole" | "spread" | "hold" | "lost";
 
 /** The first thing to correct, or null when the expected hand is on the ghost. */
-export function checkPose(hands: RawHand[], expected: HandLabel, aspect: number): Exclude<GuideHint, "hold" | "lost"> | null {
+export function checkPose(
+  hands: RawHand[],
+  expected: HandLabel,
+  aspect: number,
+  target: PoseTarget = GHOST,
+): Exclude<GuideHint, "hold" | "lost"> | null {
   const hand = hands.find((h) => h.label === expected);
   if (!hand) return hands.length > 0 ? "use" : "show";
   const p = hand.xy;
@@ -55,11 +67,11 @@ export function checkPose(hands: RawHand[], expected: HandLabel, aspect: number)
   const turn = ix * ly - iy * lx; // > 0: back of a right hand or palm of a left hand
   if (expected === "right" ? turn <= 0 : turn >= 0) return "palm";
   if (-rel(9)[1] / size < GHOST.minUp) return "point";
-  const scale = size / GHOST.handSize;
+  const scale = size / target.handSize;
   if (scale < GHOST.minScale) return "closer";
   if (scale > GHOST.maxScale) return "back";
-  const off = Math.hypot((p[0]! - GHOST.wristX) * aspect, p[1]! - GHOST.wristY);
-  if (off > GHOST.wristTolerance * GHOST.handSize) return "align";
+  const off = Math.hypot((p[0]! - target.wristX) * aspect, p[1]! - target.wristY);
+  if (off > GHOST.wristTolerance * target.handSize) return "align";
   if (!isWhole(p)) return "whole";
   const [ax, ay] = rel(8);
   const [bx, by] = rel(20);
@@ -67,36 +79,47 @@ export function checkPose(hands: RawHand[], expected: HandLabel, aspect: number)
   return null;
 }
 
-export interface GuideState {
-  hint: GuideHint;
+export interface GuideState<H extends string = GuideHint> {
+  hint: H;
   matched: boolean;
   ready: boolean; // matched for GHOST.holdS
 }
 
-/** Waits until the expected hand has stayed on the ghost. Times are seconds on one clock. */
-export class PositionGuide {
+/** Waits until a check has passed for GHOST.holdS without a break. Times are seconds on one clock. */
+export class HoldTimer {
   private since: number | null = null;
   private lastS = -Infinity;
 
-  constructor(
-    readonly hand: HandLabel,
-    private startS: number,
-  ) {}
-
-  update(hands: RawHand[], aspect: number, nowS: number): GuideState {
+  /** hint null: the check passed on this frame. */
+  update<H extends string>(hint: H | null, hold: H, nowS: number): GuideState<H> {
     if (nowS - this.lastS > GHOST.maxFrameGapS) this.since = null;
     this.lastS = nowS;
-    const hint = checkPose(hands, this.hand, aspect);
     if (hint !== null) {
       this.since = null;
       return { hint, matched: false, ready: false };
     }
     this.since ??= nowS;
-    return { hint: "hold", matched: true, ready: nowS - this.since >= GHOST.holdS };
+    return { hint: hold, matched: true, ready: nowS - this.since >= GHOST.holdS };
+  }
+}
+
+/** Waits until the expected hand has stayed on the ghost. */
+export class PositionGuide {
+  private timer = new HoldTimer();
+
+  constructor(
+    readonly hand: HandLabel,
+    private startS: number,
+    private target: PoseTarget = GHOST,
+    private forceAfterS: number = GHOST.forceAfterS,
+  ) {}
+
+  update(hands: RawHand[], aspect: number, nowS: number): GuideState {
+    return this.timer.update<GuideHint>(checkPose(hands, this.hand, aspect, this.target), "hold", nowS);
   }
 
   canForce(nowS: number): boolean {
-    return nowS - this.startS >= GHOST.forceAfterS;
+    return nowS - this.startS >= this.forceAfterS;
   }
 }
 

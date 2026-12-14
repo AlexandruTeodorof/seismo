@@ -24,7 +24,7 @@ Mockups: the design canvas "Seismo scan screens" (founder's Claude account). Bra
 - PWA: `manifest.webmanifest` and the kit's web icons.
 - Lab: hand colours become mint and ice, and the live picture stays on during a guided recording.
 
-### B: the scan
+### B: the scan (done; decisions in `docs/stage2-notes.md`)
 - Stored data version 2: each step stores its pose, its hand (left, right or both), the phone's orientation, and marks for different framing, phone moved and skipped. Framing references are kept per pose and hand.
 - `capture/poses.ts`: the ghost placement and the "in place" check for each pose.
 - A scan controller with no DOM, tested on its own: rating, then 7 or 8 steps; each step goes ready, waiting for the hand, countdown, recording, save, analyse. It also handles skip, redo and "I moved the phone".

@@ -4,7 +4,7 @@ Date: 2026-12-14. Status: waiting for founder approval.
 
 ## Intent
 
-Seismo has no visual identity: the only styling is the capture lab page. The scan and history screens (T7) are due 14 to 20 December, and they, the Home Screen icon and the neurologist's export all need one agreed look. The founder asked for a brand kit "similar to" the Novadrop kit (`/home/alexjrk/Desktop/nibiru/docs/NOVADROP_Brand_Kit_v1.1`): logos, palette and the rest, as ready-to-use files plus a brandbook.
+Seismo has no visual identity: the only styling is the capture lab page. The scan and history screens (T7) are due 14 to 20 December, and they, the Home Screen icon and the neurologist's export all need one agreed look. The founder asked for a brand kit "similar to" another kit the founder had (Novadrop, used only as a reference for the structure): logos, palette and the rest, as ready-to-use files plus a brandbook.
 
 ## Decided by the founder
 

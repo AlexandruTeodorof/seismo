@@ -22,6 +22,7 @@
 .sm *,.sm *::before,.sm *::after{box-sizing:border-box}
 .sm p,.sm h1,.sm h2,.sm h3{margin:0}
 .sm :focus-visible{outline:2px solid var(--sm-accent);outline-offset:2px}
+.sm [hidden]{display:none!important}
 
 /* ---- type (brandbook p.10) ---- */
 .sm-title{font:700 28px/32px var(--sm-font)}
@@ -58,6 +59,7 @@
 .sm-badge i{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
 .sm-badge svg{width:13px;height:13px}
 .sm-badge.on-camera{background:var(--sm-overlay);box-shadow:none}
+.sm-badge.is-right{color:var(--sm-right)}.sm-badge.is-left{color:var(--sm-left)}.sm-badge.is-flag{color:var(--sm-flag)}.sm-badge.is-mute{color:var(--sm-text-2)}
 
 /* ---- surfaces ---- */
 .sm-card{background:var(--sm-card);border:1px solid var(--sm-border);border-radius:var(--sm-radius-card);padding:16px}
@@ -96,3 +98,34 @@ html,body{margin:0;min-height:100%;background:var(--sm-bg)}
 
 /* ---- ghost hand (SVG over the camera picture) ---- */
 .sm-ghost{position:absolute;pointer-events:none;overflow:visible}
+
+/* ---- added for the scan (Stage B) ---- */
+.sm-pose-tile{position:relative;flex:none;border-radius:10px;background:var(--sm-line);overflow:hidden}
+.sm-sheet-back{position:fixed;inset:0;z-index:10;background:rgba(10,15,18,.6);display:flex;align-items:flex-end;justify-content:center;padding:16px max(16px,env(safe-area-inset-bottom))}
+.sm-sheet{width:100%;max-width:420px;background:var(--sm-card);border:1px solid var(--sm-border);border-radius:var(--sm-radius-card);padding:20px;display:flex;flex-direction:column;gap:10px}
+.sm-sheet-actions{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.sm-step-row{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--sm-border)}
+.sm-step-row:last-child{border-bottom:none}
+.sm-step-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.sm-step-end{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+
+/* The camera screen. A size container, so the layout follows the screen's shape: upright, or the phone on its side. */
+.sm-scan{position:fixed;inset:0;overflow:hidden;background:#000;color:var(--sm-white);container:sm-scan/size}
+.sm-scan>video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:scaleX(-1)}
+.sm-scan-stage{position:absolute;pointer-events:none}
+.sm-scan-top{position:absolute;left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));top:max(16px,env(safe-area-inset-top));display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.sm-scan-top>div{display:flex;gap:8px;align-items:center}
+.sm-scan-instr{position:absolute;left:16px;right:16px;bottom:calc(184px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+.sm-scan-instr .sm-small{color:#C5CED1}
+.sm-scan-rec{position:absolute;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:8px}
+.sm-scan-rec .sm-label{color:#DDE4E6;text-align:center}
+.sm-scan-foot{position:absolute;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+@container sm-scan (orientation: landscape){
+  .sm-scan-instr{right:auto;bottom:auto;top:76px;left:max(16px,env(safe-area-inset-left));width:290px}
+  .sm-scan-rec{left:auto;right:max(28px,env(safe-area-inset-right));top:0;bottom:0;justify-content:center}
+  .sm-scan-foot{left:auto;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));justify-content:flex-end}
+}
+.sm-btn.on-camera.is-on{box-shadow:inset 0 0 0 2px var(--sm-white)}
+.sm-scan-note{display:flex;gap:10px;align-items:center}
+.sm-scan-note>svg{flex:none;color:var(--sm-flag)}
+.sm-scan-note>p{flex:1}

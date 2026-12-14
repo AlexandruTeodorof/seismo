@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { badge, button, countdown, dots, iconButton, mark, ratingScale, recordButton, segmented, textField } from "./components";
+import { placement } from "../capture/poses";
+import { badge, button, countdown, dots, iconButton, mark, ratingScale, recordButton, segmented, sheet, stepRow, textField } from "./components";
 import { h, svg } from "./dom";
-import { ghostHand, GHOST_SVG } from "./ghostHand";
+import { ghostHand, ghostMatrix, GHOST_SVG, poseTile } from "./ghostHand";
 import { I18N, pickLang, Translator } from "./i18n";
 import { icon, ICON_NAMES } from "./icons";
 import { wordmark } from "./wordmark";
@@ -183,5 +184,63 @@ describe("i18n", () => {
     tr.set("en");
     expect(seen).toEqual([I18N.en.startScan]);
     expect(tr.lang).toBe("en");
+  });
+});
+
+describe("placing the ghost", () => {
+  const apply = (m: number[], [x, y]: readonly [number, number]) => [m[0]! * x + m[2]! * y + m[4]!, m[1]! * x + m[3]! * y + m[5]!];
+
+  for (const pose of ["fingers_up", "arm_out", "pointing"] as const) {
+    for (const hand of ["right", "left"] as const) {
+      it(`puts the drawing's wrist and middle knuckle on the ${pose} placement, ${hand} hand`, () => {
+        const p = placement(pose, hand, 720, 1280);
+        const m = ghostMatrix(p, 360, 640);
+        const [wx, wy] = apply(m, GHOST_SVG.wrist);
+        const [kx, ky] = apply(m, GHOST_SVG.middleKnuckle);
+        expect(wx).toBeCloseTo(p.wrist[0] * 360, 4);
+        expect(wy).toBeCloseTo(p.wrist[1] * 640, 4);
+        expect(kx).toBeCloseTo(p.knuckle[0] * 360, 4);
+        expect(ky).toBeCloseTo(p.knuckle[1] * 640, 4);
+      });
+    }
+  }
+
+  it("mirrors the left hand and a flipped pose, and stretches it across", () => {
+    const det = (m: number[]) => m[0]! * m[3]! - m[1]! * m[2]!;
+    expect(det(ghostMatrix(placement("fingers_up", "right", 100, 100), 100, 100))).toBeGreaterThan(0);
+    expect(det(ghostMatrix(placement("fingers_up", "left", 100, 100), 100, 100))).toBeLessThan(0);
+    expect(det(ghostMatrix(placement("arm_out", "right", 100, 100), 100, 100))).toBeLessThan(0);
+    expect(det(ghostMatrix(placement("arm_out", "left", 100, 100), 100, 100))).toBeGreaterThan(0);
+    const up = ghostMatrix(placement("arm_out", "right", 100, 100), 100, 100);
+    expect(Math.abs(up[0]!) / Math.abs(up[3]!)).toBeCloseTo(1.65, 2); // across against along, for a hand pointing up
+  });
+
+  it("draws one ghost per hand on a pose tile", () => {
+    expect(poseTile({ pose: "pointing", hand: "both" }).querySelectorAll("svg.sm-ghost")).toHaveLength(2);
+    expect(poseTile({ pose: "rest", hand: "left" }).querySelectorAll("svg.sm-ghost")).toHaveLength(1);
+  });
+});
+
+describe("sheet and stepRow", () => {
+  it("asks, answers and closes", () => {
+    const yes = vi.fn();
+    const el = sheet({ title: "End?", body: "Kept.", actions: [{ label: "End", onClick: yes }, { label: "Keep going" }] });
+    document.body.append(el);
+    expect(el.querySelector("[role=dialog]")!.getAttribute("aria-labelledby")).toBe(el.querySelector(".sm-heading")!.id);
+    (el.querySelector("button") as HTMLButtonElement).click();
+    expect(yes).toHaveBeenCalledOnce();
+    expect(document.body.contains(el)).toBe(false);
+  });
+
+  it("shows a step's mark, words, status and action", () => {
+    const row = stepRow({ mark: mark("right"), title: "Rest", sub: "Different framing", status: badge({ text: "Measured" }), action: button({ label: "Redo" }) });
+    expect(row.textContent).toBe("RestDifferent framingMeasuredRedo");
+  });
+});
+
+describe("Translator.t", () => {
+  it("fills in values", () => {
+    expect(new Translator("en").t("scanLength", { n: 7, m: 5 })).toBe("7 recordings · about 5 min");
+    expect(new Translator("ro").t("poseOf", { n: 2, name: "X" })).toBe("Poziția 2 din 4 · X");
   });
 });
