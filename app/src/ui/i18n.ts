@@ -7,7 +7,6 @@ const en = {
   startScan: "Start scan",
   history: "History",
   openLab: "Capture lab",
-  openDesignSystem: "Design system",
   notMedical: "A measurement tool, not a medical device. Your data stays on this device.",
   // design system page
   dsTitle: "Design system",
@@ -125,7 +124,6 @@ const ro: Record<Key, string> = {
   startScan: "Începe scanarea",
   history: "Istoric",
   openLab: "Laborator de captură",
-  openDesignSystem: "Sistemul de design",
   notMedical: "Un instrument de măsurare, nu un dispozitiv medical. Datele rămân pe acest dispozitiv.",
   dsTitle: "Sistemul de design",
   dsIntro: "Fiecare parte din Seismo vine de aici, construită pe kitul de brand. O parte nouă se adaugă mai întâi aici.",

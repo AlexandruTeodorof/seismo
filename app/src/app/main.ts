@@ -85,7 +85,6 @@ function showHome(): void {
       h("div", { class: "sm-stack" }, h("h1", { class: "sm-title" }, t("appTagline"))),
       button({ label: t("startScan"), icon: "scan", block: true, onClick: showRating }),
       button({ label: t("openLab"), icon: "camera", variant: "secondary", block: true, href: "/lab" }),
-      button({ label: t("openDesignSystem"), variant: "ghost", href: "/design-system" }),
       h("p", { class: "sm-small", style: "margin-top:auto" }, t("notMedical"))),
   );
   onLang = showHome;
